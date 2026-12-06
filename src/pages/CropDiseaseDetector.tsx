@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { UI_LANGUAGES, t } from "@/lib/farmerLocale";
 import { useFarmerSettings } from "@/hooks/useFarmerSettings";
+import SiteFooter from "@/components/SiteFooter";
 import { ArrowLeft, Camera, Upload, Loader2, Leaf, AlertTriangle, ShieldCheck, Bug, Sparkles } from "lucide-react";
 
 export default function CropDiseaseDetector() {
@@ -96,13 +97,14 @@ export default function CropDiseaseDetector() {
             </p>
           </div>
           <label className="sr-only" htmlFor="disease-language">{tr("language")}</label>
-          <select id="disease-language" aria-label={tr("language")} className="ml-auto min-h-11 max-w-32 rounded-xl border border-border bg-background px-2 text-sm text-foreground" value={settings.language} onChange={(event) => settings.setLanguage(event.target.value as typeof settings.language)}>
-            {UI_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.native}</option>)}
+          <select id="disease-language" aria-label={tr("language")} title={tr("languageLimit")} className="ml-auto min-h-11 max-w-40 rounded-xl border border-border bg-background px-2 text-sm text-foreground" value={settings.language} onChange={(event) => settings.setLanguage(event.target.value as typeof settings.language)}>
+            {UI_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.flag} {item.native}{item.coverage === "partial" ? " · partial" : ""}</option>)}
           </select>
         </div>
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+        <p className="text-xs text-muted-foreground">{tr("languageLimit")}</p>
         {/* Upload Card */}
         <Card className="border-border shadow-card">
           <CardHeader className="pb-3">
@@ -225,6 +227,7 @@ export default function CropDiseaseDetector() {
           </CardContent>
         </Card>
       </div>
+      <SiteFooter />
     </div>
   );
 }

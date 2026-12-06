@@ -13,10 +13,12 @@ export function useAIChat() {
   const sendMessage = useCallback(
     async ({
       messages,
+      language,
       onDelta,
       onDone,
     }: {
       messages: Message[];
+      language: string;
       onDelta: (text: string) => void;
       onDone: () => void;
     }) => {
@@ -32,7 +34,7 @@ export function useAIChat() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${SUPABASE_KEY}`,
           },
-          body: JSON.stringify({ messages }),
+          body: JSON.stringify({ messages, language }),
         });
 
         if (!resp.ok || !resp.body) {

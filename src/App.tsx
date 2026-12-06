@@ -7,26 +7,41 @@ import Dashboard from "./pages/Dashboard";
 import CropDiseaseDetector from "./pages/CropDiseaseDetector";
 import NotFound from "./pages/NotFound";
 import FarmerChatWidget from "@/components/FarmerChatWidget";
+import { AuthProvider } from "@/contexts/AuthContext";
+import VerifiedRoute from "@/components/VerifiedRoute";
+import ScrollRestoration from "@/components/ScrollRestoration";
+import CookieConsent from "@/components/CookieConsent";
+import AuthPage from "@/pages/AuthPage";
+import AccountPage from "@/pages/AccountPage";
+import LegalPage from "@/pages/LegalPage";
 
 const queryClient = new QueryClient();
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/assistant" element={<Navigate to="/" replace />} />
-          <Route path="/crop-disease" element={<CropDiseaseDetector />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-        <FarmerChatWidget />
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <ScrollRestoration />
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/assistant" element={<Navigate to="/" replace />} />
+            <Route path="/crop-disease" element={<CropDiseaseDetector />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/account" element={<VerifiedRoute><AccountPage /></VerifiedRoute>} />
+            <Route path="/about" element={<LegalPage />} />
+            <Route path="/privacy" element={<LegalPage />} />
+            <Route path="/terms" element={<LegalPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+          <FarmerChatWidget />
+          <CookieConsent />
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </AuthProvider>
 );
 
 export default App;

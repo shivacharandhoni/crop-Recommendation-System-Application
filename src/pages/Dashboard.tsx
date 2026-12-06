@@ -10,6 +10,8 @@ import { useFarmerSettings } from "@/hooks/useFarmerSettings";
 import { COUNTRIES, t, UI_LANGUAGES } from "@/lib/farmerLocale";
 import { areaInHectares } from "@/lib/farmWorkspace";
 import { apiUrl } from "@/lib/api";
+import SiteFooter from "@/components/SiteFooter";
+import { useAuth } from "@/contexts/AuthContext";
 
 type FarmInputs = {
   state: string; district: string; crop: string; season: string; soil_type: string;
@@ -41,6 +43,7 @@ const labelClass = "mb-1.5 block text-xs font-semibold text-stone-600";
 
 export default function Dashboard() {
   const settings = useFarmerSettings();
+  const auth = useAuth();
   const tr = (key: string) => t(settings.language, key);
   const [form, setForm] = useState<FarmInputs>(initialInputs);
   const [result, setResult] = useState<RecommendationResult | null>(null);
@@ -114,8 +117,9 @@ export default function Dashboard() {
               <label className="sr-only" htmlFor="pref-country">{tr("country")}</label>
               <select id="pref-country" aria-label={tr("country")} className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-xs text-stone-700" value={settings.country} onChange={(event) => settings.setCountry(event.target.value)}>{COUNTRIES.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}</select>
               <label className="sr-only" htmlFor="pref-language">{tr("language")}</label>
-              <select id="pref-language" aria-label={tr("language")} className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-xs text-stone-700" value={settings.language} onChange={(event) => settings.setLanguage(event.target.value as typeof settings.language)}>{UI_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.native}</option>)}</select>
+              <select id="pref-language" aria-label={tr("language")} title={tr("languageLimit")} className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-xs text-stone-700" value={settings.language} onChange={(event) => settings.setLanguage(event.target.value as typeof settings.language)}>{UI_LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.flag} {item.native}{item.coverage === "partial" ? " · partial" : ""}</option>)}</select>
               <button type="button" aria-label={`${tr("theme")}: ${settings.dark ? tr("dark") : tr("light")}`} onClick={() => settings.setDark(!settings.dark)} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-700" title={tr("theme")}>{settings.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</button>
+              <Link to={auth.verified ? "/account" : "/auth"} className="inline-flex min-h-11 items-center rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700">{auth.verified ? tr("accountTitle") : tr("authSignIn")}</Link>
               <div className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-600"><span className={`h-2 w-2 rounded-full ${apiReady ? "bg-emerald-500" : "bg-amber-400"}`} />{apiReady === null ? tr("modelStatusChecking") : apiReady ? tr("modelReady") : tr("modelOffline")}</div>
             </div>
           </header>
@@ -191,7 +195,9 @@ export default function Dashboard() {
             onUpdateForm={(values) => setForm((current) => ({ ...current, ...values }))}
           />
           <p className="mt-7 flex items-center gap-2 text-[11px] text-stone-400"><Thermometer className="h-3.5 w-3.5" /><Droplets className="h-3.5 w-3.5" /> Recommendations combine crop suitability with bundled Random Forest yield estimates; results depend on the supplied farm information.</p>
-          <footer className="mt-6 border-t border-stone-200 pt-4 text-center text-xs text-stone-400">Crop Recommendation System · Project by shivacharandhoni</footer>
+          {!auth.verified && <p className="mt-5 rounded-xl bg-stone-100 px-3 py-2 text-xs text-stone-600">{auth.configured ? tr("localDataOnly") : tr("authLocalOnly")}</p>}
+          <details className="mt-3 text-xs text-stone-500"><summary className="min-h-10 cursor-pointer font-semibold">{tr("languageCoverage")}</summary><p className="pb-2">{tr("languageLimit")}</p></details>
+          <SiteFooter />
         </main>
       </div>
     </div>

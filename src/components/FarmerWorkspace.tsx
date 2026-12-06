@@ -10,6 +10,8 @@ import {
 } from "@/lib/farmWorkspace";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import { apiUrl } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
+import { Link, useNavigate } from "react-router-dom";
 
 type Recommendation = {
   crop: string; score: number; predicted_yield: number; suitability_score: number;
@@ -51,6 +53,8 @@ function nowLocalInput() {
 
 export default function FarmerWorkspace({ language, countryCode, onCountryCodeChange, recommendations, currentCrop, currentAreaHa, onApplyProfile, onUpdateForm }: Props) {
   const tr = (key: string) => t(language, key);
+  const auth = useAuth();
+  const navigate = useNavigate();
   const [workspace, setWorkspace] = useState<FarmWorkspace | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [syncEnabled, setSyncEnabled] = useState(localStorage.getItem(localSyncKey) === "true");
@@ -72,6 +76,7 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
   const [costCrop, setCostCrop] = useState(currentCrop || "Rice");
   const [currency, setCurrency] = useState("INR");
   const [costDraft, setCostDraft] = useState({ seedPerHa: 0, fertilizerPerHa: 0, laborPerHa: 0, equipmentPerHa: 0, salePricePerTon: 0 });
+  const [costSaveStatus, setCostSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [serviceKind, setServiceKind] = useState<ServiceKind>("officer");
   const [editingService, setEditingService] = useState<string | null>(null);
   const [serviceDraft, setServiceDraft] = useState({ name: "", address: "", phone: "", source: "", sourceUrl: "", lastUpdated: new Date().toISOString().slice(0, 10), notes: "" });
@@ -100,13 +105,16 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
   useEffect(() => { if (speechError) setVoiceFeedback(`${tr("speechInputUnavailable")} (${speechError})`); }, [speechError, language]);
 
   const syncNow = useCallback(async () => {
-    if (!isSupabaseConfigured() || !online) { setSyncStatus("error"); return; }
+    if (!isSupabaseConfigured() || !online || !auth.verified || !auth.user) { setSyncStatus("error"); return; }
     setSyncStatus("syncing");
-    try { await syncWorkspaceEvents(); await refresh(); setSyncStatus("done"); }
+    try { await syncWorkspaceEvents(auth.user.id); await refresh(); setSyncStatus("done"); }
     catch (error) { console.warn("Farm workspace sync unavailable:", error); setSyncStatus("error"); }
-  }, [online, refresh]);
+  }, [auth.user, auth.verified, online, refresh]);
 
-  useEffect(() => { if (syncEnabled && online && isSupabaseConfigured()) void syncNow(); }, [syncEnabled, online, syncNow]);
+  useEffect(() => {
+    if (!auth.verified && syncEnabled) { setSyncEnabled(false); localStorage.setItem(localSyncKey, "false"); setSyncStatus("idle"); }
+    else if (syncEnabled && online && isSupabaseConfigured()) void syncNow();
+  }, [auth.verified, syncEnabled, online, syncNow]);
 
   const commit = useCallback(async (kind: "profile" | "task" | "advice" | "cost" | "service", key: string, payload: object | null, deleted = false) => {
     await appendWorkspaceEvent(kind, key, payload, deleted);
@@ -235,8 +243,20 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
   const deleteTask = async (task: CalendarTask) => commit("task", task.id, null, true);
 
   const saveCost = async () => {
-    const cost: CostEstimate = { crop: costCrop, currency, ...costDraft, updatedAt: new Date().toISOString() };
-    await commit("cost", costCrop, cost);
+    setCostSaveStatus("saving");
+    const values = Object.values(costDraft);
+    if (values.some((value) => !Number.isFinite(value) || value < 0 || value > 1_000_000_000)) {
+      setCostSaveStatus("error"); return;
+    }
+    try {
+      const cost: CostEstimate = { crop: costCrop, currency, ...costDraft, updatedAt: new Date().toISOString() };
+      await commit("cost", costCrop, cost);
+      setCostSaveStatus("saved");
+      window.setTimeout(() => setCostSaveStatus("idle"), 2500);
+    } catch (error) {
+      console.error("Cost estimate could not be saved locally", error);
+      setCostSaveStatus("error");
+    }
   };
   const costFor = (crop: string) => workspace?.costs.find((entry) => entry.crop === crop && entry.currency === currency);
   const money = (value: number) => new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(Number.isFinite(value) ? value : 0);
@@ -275,6 +295,11 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
     const permission = await Notification.requestPermission(); setReminderReady(permission === "granted");
   };
   const toggleCloudSync = async (enabled: boolean) => {
+    if (enabled && !auth.verified) {
+      setSyncStatus("error");
+      navigate(`/auth?returnTo=${encodeURIComponent("/#privacy")}`);
+      return;
+    }
     setSyncEnabled(enabled); localStorage.setItem(localSyncKey, String(enabled));
   };
   const clearData = async (cloud: boolean) => {
@@ -362,7 +387,9 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
         <label><span className={label}>{tr("currency")}</span><select className={field} value={currency} onChange={(event) => setCurrency(event.target.value)}>{CURRENCIES.map((item) => <option key={item} value={item}>{item} · {currencyNames.of(item) ?? item}</option>)}</select></label>
         {([["seedPerHa", "seedCost"], ["fertilizerPerHa", "fertilizerCost"], ["laborPerHa", "laborCost"], ["equipmentPerHa", "equipmentCost"], ["salePricePerTon", "price"]] as const).map(([key, title]) => <label key={key}><span className={label}>{tr(title)}</span><input className={field} type="number" min="0" step="0.01" value={costDraft[key]} onChange={(event) => setCostDraft((old) => ({ ...old, [key]: Math.max(0, Number(event.target.value)) }))} /></label>)}
       </div>
-      <button type="button" onClick={() => void saveCost()} className="mt-3 min-h-11 rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white">{tr("saved")}</button>
+      <button type="button" onClick={() => void saveCost()} disabled={costSaveStatus === "saving"} className="mt-3 min-h-11 rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white disabled:opacity-60">{costSaveStatus === "saving" ? tr("saving") : costSaveStatus === "saved" ? tr("costSavedLocally") : tr("save")}</button>
+      {costSaveStatus === "error" && <p role="alert" className="mt-2 text-sm text-red-700">{tr("costSaveError")}</p>}
+      {costSaveStatus === "saved" && syncEnabled && syncStatus === "error" && <p role="status" className="mt-2 text-sm text-amber-800">{tr("costSyncPending")}</p>}
       {!recommendations?.length ? <p className="mt-3 text-sm text-stone-600">{tr("requiresRecommendation")}</p> : <>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-stone-200"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-stone-100"><tr><th className="p-3">{tr("crop")}</th><th className="p-3">{tr("model")} (t/ha)</th><th className="p-3">{tr("estimatedCost")}</th><th className="p-3">{tr("grossRevenue")}</th><th className="p-3">{tr("netReturn")}</th></tr></thead><tbody>{recommendations.map((item) => { const entry = item.crop === costCrop ? { ...costDraft, currency } : costFor(item.crop); const costs = entry ? (entry.seedPerHa + entry.fertilizerPerHa + entry.laborPerHa + entry.equipmentPerHa) * areaHa : 0; const revenue = entry ? item.predicted_yield * areaHa * entry.salePricePerTon : 0; return <tr key={item.crop} className="border-t border-stone-200"><th className="p-3">{item.crop}</th><td className="p-3">{item.predicted_yield.toFixed(2)}</td><td className="p-3">{entry ? money(costs) : "—"}</td><td className="p-3">{entry ? money(revenue) : "—"}</td><td className={`p-3 font-bold ${revenue - costs < 0 ? "text-red-700" : "text-emerald-800"}`}>{entry ? money(revenue - costs) : "—"}</td></tr>; })}</tbody></table></div>
         <p className="mt-2 text-xs text-stone-500">Area used: {areaHa.toFixed(2)} ha. Cost inputs are per hectare; sale prices are entered by you. Unfilled crop cost fields show as —.</p>
@@ -394,9 +421,10 @@ export default function FarmerWorkspace({ language, countryCode, onCountryCodeCh
     </section>
 
     <section id="privacy" className={card}>
-      <div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><h3 className="text-xl font-bold">{tr("privacy")}</h3><p className="mt-1 text-sm leading-5 text-stone-600">{tr("localStorageNote")}</p><p className="mt-2 text-xs leading-5 text-stone-500">Cloud sync uses anonymous Supabase authentication. Data is scoped to this browser's anonymous account; this doesn't create cross-device recovery or a named account. Supabase setup is required.</p></div><label className="flex min-h-11 items-center gap-3 rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold"><input type="checkbox" role="switch" checked={syncEnabled} onChange={(event) => void toggleCloudSync(event.target.checked)} />{tr("cloudSync")}</label></div>
+      <div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><h3 className="text-xl font-bold">{tr("privacy")}</h3><p className="mt-1 text-sm leading-5 text-stone-600">{tr("localStorageNote")}</p><p className="mt-2 text-xs leading-5 text-stone-500">{tr("verifiedCloudNote")}</p></div><label className="flex min-h-11 items-center gap-3 rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold"><input type="checkbox" role="switch" checked={syncEnabled} disabled={!isSupabaseConfigured() || !auth.verified} onChange={(event) => void toggleCloudSync(event.target.checked)} />{tr("cloudSync")}</label></div>
+      {!auth.verified && isSupabaseConfigured() && <p className="mt-3 text-sm text-stone-600">{tr("syncNeedsVerified")} <Link className="font-semibold text-emerald-900 underline" to={`/auth?returnTo=${encodeURIComponent("/#privacy")}`}>{tr("authSignIn")}</Link></p>}
       <p className="mt-3 text-sm text-stone-600">{tr("syncHelp")}{!isSupabaseConfigured() ? " VITE_SUPABASE_URL / publishable key are not configured." : ""}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" disabled={!syncEnabled || !online} onClick={() => void syncNow()} className="min-h-11 rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white disabled:opacity-50">{tr("syncNow")}</button><span role="status" className="text-sm text-stone-600">{syncStatus === "syncing" ? tr("syncing") : syncStatus === "done" && pendingCount === 0 ? tr("synced") : syncStatus === "error" ? tr("syncError") : pendingCount ? `${pendingCount} ${tr("queued")}` : tr("syncOff")}</span></div>
+      <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" disabled={!syncEnabled || !online || !auth.verified} onClick={() => void syncNow()} className="min-h-11 rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white disabled:opacity-50">{tr("syncNow")}</button><span role="status" className="text-sm text-stone-600">{syncStatus === "syncing" ? tr("syncing") : syncStatus === "done" && pendingCount === 0 ? tr("synced") : syncStatus === "error" ? tr("syncError") : pendingCount ? `${pendingCount} ${tr("queued")}` : tr("syncOff")}</span></div>
       {syncEnabled && <button type="button" onClick={() => void clearData(true)} className="mt-3 min-h-11 rounded-xl border border-red-300 px-3 py-2 text-sm text-red-800"><Trash2 className="mr-2 inline h-4 w-4" />{tr("deleteCloud")}</button>}
     </section>
   </section>;

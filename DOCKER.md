@@ -11,10 +11,13 @@ The project uses these Vite build variables:
 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
+- `VITE_TURNSTILE_SITE_KEY` (optional public key, only when Turnstile is configured in Supabase Auth)
 
 Copy `.env.example` to `.env` and fill in the values from your Supabase project. The `.env` file is excluded from Git and Docker build context. Docker Compose reads it to provide the public Vite values during the image build. Vite places these values in browser JavaScript, so do not put private service-role keys or other secrets in them.
 
 If you leave the values blank, the page can still build, but Supabase-backed features will not work.
+
+To enable accounts and private cloud sync, apply both migrations in `supabase/migrations`, configure Supabase email verification and allowed redirect URLs for localhost and the deployed site, and set the public Supabase URL/key. Keep the Gemini API key and any Turnstile secret in Supabase Function/Auth secrets. Do not put provider secrets in Docker build arguments or frontend variables. The account deletion button submits an administrator request; it does not immediately delete an Auth account.
 
 ## Build and start
 

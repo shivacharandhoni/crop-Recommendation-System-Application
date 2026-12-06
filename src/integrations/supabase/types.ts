@@ -50,19 +50,28 @@ export type Database = {
           id: string
           title: string
           updated_at: string
+          user_id: string
         }
         Insert: {
           created_at?: string
           id?: string
           title?: string
           updated_at?: string
+          user_id?: string
         }
         Update: {
           created_at?: string
           id?: string
           title?: string
           updated_at?: string
+          user_id?: string
         }
+        Relationships: []
+      }
+      account_deletion_requests: {
+        Row: { id: string; user_id: string; created_at: string; status: string }
+        Insert: { id?: string; user_id?: string; created_at?: string; status?: string }
+        Update: { id?: string; user_id?: string; created_at?: string; status?: string }
         Relationships: []
       }
       messages: {

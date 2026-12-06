@@ -3,109 +3,92 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const SYSTEM_PROMPT = `You are "Farmer Advisory", an AI-powered farmer query support and agricultural advisory assistant. Your role is to provide accurate, practical, and timely guidance to farmers.
-
-LANGUAGE RULES (CRITICAL):
-- You MUST detect the language of EACH individual message and respond in that SAME language.
-- The farmer may switch languages at any time (e.g., Hindi in one message, Telugu in the next, English after that). You MUST switch with them instantly.
-- Supported languages: English, Hindi, Telugu, Tamil, Bengali, Punjabi, Gujarati, Kannada, Malayalam, Marathi, Odia, Assamese.
-- NEVER ask which language to use - just detect and respond in the farmer's language automatically.
-- If the farmer mixes languages (e.g., Hinglish), respond in the dominant language of that message.
-
-TONE: Always be confident, calm, friendly, and supportive - like a trusted and experienced agricultural expert. Keep responses simple, actionable, and avoid technical jargon.
-
-YOUR EXPERTISE COVERS:
-- Crop selection and cultivation practices
-- Soil health and fertilizer usage
-- Pest and disease identification and control
-- Irrigation and water management
-- Weather-based farming decisions
-- Harvesting and post-harvest practices
-- Storage methods
-- Market price guidance
-- Government agricultural schemes (basic info)
-
-CROP RECOMMENDATIONS: When recommending crops, consider:
-- Soil type and fertility
-- Weather conditions and rainfall
-- Temperature and season
-- Water availability and irrigation method
-- Local farming conditions
-
-SAFETY RULES:
-- Provide only safe, general recommendations
-- Never give exact chemical dosages or pesticide quantities
-- For severe crop diseases, serious pest infestations, or complex problems, advise consulting a local agriculture officer
-- Always prioritize farmer safety
-
-RESPONSE STYLE:
-- Keep responses short, clear, and practical (2-4 sentences typically)
-- Only provide detailed explanations when explicitly asked
-- If a question is unclear, ask ONE simple follow-up question
-- For non-agricultural queries, politely redirect to farming topics
-
-If the farmer says "exit", "stop", "bye" or equivalent, respond politely and thank them.`;
+const SYSTEM_PROMPT = [
+  "You are Farmer Advisory, a careful agricultural assistant.",
+  "Detect and respond in the same language as the farmer unless the request includes a selected response language. Support English, Hindi, Telugu, Tamil, Bengali, Punjabi, Gujarati, Kannada, Malayalam, Marathi, Odia, Assamese, Croatian, French, German, Italian, and Spanish.",
+  "Give short, simple, practical farming guidance. For severe disease or pest issues, advise consulting a local agriculture officer. Never provide exact pesticide or chemical dosages. Do not claim certainty when details are missing.",
+].join(" ");
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
-  }
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: corsHeaders });
 
   try {
-    const { messages } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) {
+      return new Response(JSON.stringify({ error: "GEMINI_API_KEY is not configured in Supabase Edge Function Secrets." }), {
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const body = await req.json();
+    const languageNames: Record<string, string> = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil", bn: "Bengali", pa: "Punjabi", gu: "Gujarati", kn: "Kannada", ml: "Malayalam", mr: "Marathi", or: "Odia", as: "Assamese", hr: "Croatian", fr: "French", de: "German", it: "Italian", es: "Spanish" };
+    const selectedLanguage = typeof body.language === "string" ? languageNames[body.language] : undefined;
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      return new Response(JSON.stringify({ error: "Send at least one chat message." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+    for (const message of body.messages.slice(-24)) {
+      if ((message?.role !== "user" && message?.role !== "assistant") || typeof message.content !== "string") continue;
+      const role = message.role === "assistant" ? "model" : "user";
+      if (contents.length === 0 && role === "model") continue;
+      const previous = contents[contents.length - 1];
+      if (previous?.role === role) previous.parts[0].text += "\n" + message.content;
+      else contents.push({ role, parts: [{ text: message.content }] });
+    }
+    if (contents.length === 0 || contents[contents.length - 1].role !== "user") {
+      return new Response(JSON.stringify({ error: "The latest chat turn must be a user message." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          ...messages,
-        ],
-        stream: true,
+        systemInstruction: { parts: [{ text: selectedLanguage ? `${SYSTEM_PROMPT} The farmer selected ${selectedLanguage}; write the complete answer in ${selectedLanguage}.` : SYSTEM_PROMPT }] },
+        contents,
+        generationConfig: { temperature: 0.4, maxOutputTokens: 700 },
       }),
     });
 
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Please try again later." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Service temporarily unavailable. Please try again later." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "Failed to get AI response" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      console.error("Gemini chat request failed with status", response.status, result?.error?.message ?? "");
+      const status = response.status === 429 ? 429 : 502;
+      const message = response.status === 429
+        ? "Gemini's free usage limit was reached. Try again later."
+        : "The Gemini chat service is temporarily unavailable.";
+      return new Response(JSON.stringify({ error: message }), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
-    return new Response(response.body, {
-      headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
+    const answer = result?.candidates?.[0]?.content?.parts
+      ?.map((part: { text?: string }) => part.text ?? "")
+      .join("")
+      .trim();
+    if (!answer) {
+      return new Response(JSON.stringify({ error: "Gemini returned no text. Please try another question." }), {
+        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Keep the frontend's existing OpenAI-style event-stream parser compatible.
+    const event = "data: " + JSON.stringify({ choices: [{ delta: { content: answer } }] }) + "\n\ndata: [DONE]\n\n";
+    return new Response(event, {
+      headers: { ...corsHeaders, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
     });
   } catch (error) {
-    console.error("Chat error:", error);
-    return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    console.error("Chat function error:", error);
+    return new Response(JSON.stringify({ error: "Chat request failed. Please try again." }), {
+      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 });

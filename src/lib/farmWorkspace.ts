@@ -12,6 +12,7 @@ export interface FarmProfile {
   latitude: number | null; longitude: number | null;
   area: number; areaUnit: AreaUnit; soilType: string; ph: number;
   nitrogen: number; phosphorus: number; potassium: number; usualCrops: string[]; updatedAt: string;
+  farmerName?: string; preferredLanguage?: string;
 }
 export interface CalendarTask {
   id: string; crop: string; kind: TaskKind; title: string; dueAt: string; notes: string;
@@ -108,17 +109,14 @@ export async function clearLocalWorkspace() {
   const db = await getDb(); await db.clear("events"); await db.delete("meta", "weather");
 }
 
-export async function syncWorkspaceEvents() {
+export async function syncWorkspaceEvents(expectedUserId?: string) {
   const db = await getDb();
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
-  let user = sessionData.session?.user;
-  if (!user) {
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error) throw error;
-    user = data.user;
+  const user = sessionData.session?.user;
+  if (!user || !user.email_confirmed_at || user.is_anonymous || (expectedUserId && user.id !== expectedUserId)) {
+    throw new Error("A verified account is required for private cloud sync.");
   }
-  if (!user) throw new Error("Could not create a private cloud-sync session.");
   const pending = (await db.getAll("events")).filter((event) => event.pending);
   for (const event of pending) {
     const { error } = await supabase.from("farm_workspace_events").upsert({

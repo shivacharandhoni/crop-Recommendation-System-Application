@@ -2,6 +2,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useS
 import { Bot, CircleHelp, Languages, MessageCircle, Mic, MicOff, Play, Send, Square, Trash2, Volume2, X } from "lucide-react";
 import { useAIChat } from "@/hooks/useAIChat";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
+import { useFarmerSettings } from "@/hooks/useFarmerSettings";
 
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string };
 type ChatLanguage = { code: string; locale: string; native: string; label: string };
@@ -19,6 +20,11 @@ const CHAT_LANGUAGES: ChatLanguage[] = [
   { code: "mr", locale: "mr-IN", native: "मराठी", label: "Marathi" },
   { code: "or", locale: "or-IN", native: "ଓଡ଼ିଆ", label: "Odia" },
   { code: "as", locale: "as-IN", native: "অসমীয়া", label: "Assamese" },
+  { code: "hr", locale: "hr-HR", native: "Hrvatski", label: "Croatian" },
+  { code: "fr", locale: "fr-FR", native: "Français", label: "French" },
+  { code: "de", locale: "de-DE", native: "Deutsch", label: "German" },
+  { code: "it", locale: "it-IT", native: "Italiano", label: "Italian" },
+  { code: "es", locale: "es-ES", native: "Español", label: "Spanish" },
 ];
 
 const CHAT_COPY: Record<string, Record<string, string>> = {
@@ -36,6 +42,14 @@ const CHAT_COPY: Record<string, Record<string, string>> = {
   as: { assistant: "শস্য সহায়ক", ask: "শস্য, মাটি, ৰোগ, বতৰ বা কৃষি আঁচনিৰ বিষয়ে সোধক।", placeholder: "প্ৰশ্ন লিখক বা কওক…", send: "পঠিয়াওক", open: "কৃষক সহায়ক খোলক", close: "সহায়ক বন্ধ কৰক", mic: "কথা ক'বলৈ আৰম্ভ কৰক", stopMic: "শুনা বন্ধ কৰক", play: "উত্তৰ শুনক", stop: "কথা বন্ধ কৰক", auto: "উত্তৰ স্বয়ংক্ৰিয়ভাৱে শুনক", unsupportedMic: "এই ব্ৰাউজাৰত কণ্ঠ ইনপুট উপলব্ধ নহয়। প্ৰশ্ন লিখিব পাৰে।", micError: "মাইক্ৰ'ফোন বা কণ্ঠ চিনাক্তকৰণ উপলব্ধ নহয়। অনুমতি পৰীক্ষা কৰক।", noVoice: "এই ভাষাৰ কণ্ঠ ডিভাইচত নাই। উত্তৰ লিখিত ৰূপত থাকিব।", needInternet: "AI সহায়কৰ বাবে ইণ্টাৰনেট লাগে। পুৰণি কথোপকথন এই ডিভাইচত থাকিব।", online: "সহায়ক অনলাইন", offline: "অফলাইন · সংৰক্ষিত চাটহে", clear: "সংৰক্ষিত চাট মচক", clearConfirm: "এই ডিভাইচৰ চাট মচিবনে?", language: "চাট আৰু কথাৰ ভাষা", listening: "শুনি আছোঁ… কওক", saved: "শেহতীয়া চাট এই ডিভাইচত সংৰক্ষিত।" },
 };
 
+const CHAT_COPY_EXTRA: Record<string, Record<string, string>> = {
+  hr: { assistant: "Poljoprivredni pomoćnik", ask: "Pitajte o usjevima, tlu, bolestima ili vremenu.", placeholder: "Upišite ili izgovorite pitanje…", send: "Pošalji", open: "Otvori pomoćnika", close: "Zatvori pomoćnika", mic: "Započni govor", stopMic: "Zaustavi slušanje", play: "Poslušaj odgovor", stop: "Zaustavi govor", auto: "Automatski čitaj odgovore", unsupportedMic: "Glasovni unos nije dostupan u ovom pregledniku. Možete tipkati.", micError: "Mikrofon ili prepoznavanje govora nisu dostupni.", noVoice: "Glas za ovaj jezik nije instaliran; odgovor je dostupan kao tekst.", needInternet: "AI pomoćnik treba internetsku vezu.", online: "Pomoćnik je online", offline: "Izvan mreže · samo spremljeni razgovor", clear: "Izbriši spremljeni razgovor", clearConfirm: "Izbrisati razgovor s ovog uređaja?", language: "Jezik razgovora i govora", listening: "Slušam… govorite", saved: "Nedavni razgovor spremljen je na ovom uređaju." },
+  fr: { assistant: "Assistant agricole", ask: "Posez vos questions sur les cultures, le sol, les maladies ou la météo.", placeholder: "Écrivez ou dictez votre question…", send: "Envoyer", open: "Ouvrir l’assistant", close: "Fermer l’assistant", mic: "Commencer à parler", stopMic: "Arrêter l’écoute", play: "Écouter la réponse", stop: "Arrêter la lecture", auto: "Lire les réponses automatiquement", unsupportedMic: "La saisie vocale n’est pas disponible dans ce navigateur. Vous pouvez écrire.", micError: "Le microphone ou la reconnaissance vocale est indisponible.", noVoice: "Aucune voix installée pour cette langue; la réponse reste lisible.", needInternet: "L’assistant IA nécessite une connexion Internet.", online: "Assistant en ligne", offline: "Hors ligne · historique enregistré uniquement", clear: "Effacer l’historique", clearConfirm: "Effacer l’historique de cet appareil?", language: "Langue du chat et de la voix", listening: "J’écoute… parlez", saved: "Le chat récent est enregistré sur cet appareil." },
+  de: { assistant: "Landwirtschafts-Assistent", ask: "Fragen zu Pflanzen, Boden, Krankheiten oder Wetter?", placeholder: "Frage eingeben oder sprechen…", send: "Senden", open: "Assistent öffnen", close: "Assistent schließen", mic: "Sprechen starten", stopMic: "Zuhören beenden", play: "Antwort anhören", stop: "Wiedergabe stoppen", auto: "Antworten automatisch vorlesen", unsupportedMic: "Spracheingabe ist in diesem Browser nicht verfügbar. Sie können tippen.", micError: "Mikrofon oder Spracherkennung ist nicht verfügbar.", noVoice: "Keine Stimme für diese Sprache installiert; die Antwort bleibt als Text verfügbar.", needInternet: "Der KI-Assistent benötigt eine Internetverbindung.", online: "Assistent online", offline: "Offline · nur gespeicherter Chat", clear: "Gespeicherten Chat löschen", clearConfirm: "Chatverlauf auf diesem Gerät löschen?", language: "Chat- und Sprachsprache", listening: "Ich höre zu… sprechen Sie", saved: "Der aktuelle Chat ist auf diesem Gerät gespeichert." },
+  it: { assistant: "Assistente agricolo", ask: "Chiedi informazioni su colture, suolo, malattie o meteo.", placeholder: "Scrivi o pronuncia la tua domanda…", send: "Invia", open: "Apri assistente", close: "Chiudi assistente", mic: "Inizia a parlare", stopMic: "Interrompi ascolto", play: "Ascolta la risposta", stop: "Interrompi voce", auto: "Leggi automaticamente le risposte", unsupportedMic: "L’input vocale non è disponibile in questo browser. Puoi scrivere.", micError: "Microfono o riconoscimento vocale non disponibile.", noVoice: "Nessuna voce installata per questa lingua; la risposta resta leggibile.", needInternet: "L’assistente IA richiede una connessione Internet.", online: "Assistente online", offline: "Offline · solo chat salvata", clear: "Cancella chat salvata", clearConfirm: "Cancellare la chat da questo dispositivo?", language: "Lingua della chat e della voce", listening: "In ascolto… parla", saved: "La chat recente è salvata su questo dispositivo." },
+  es: { assistant: "Asistente agrícola", ask: "Pregunta sobre cultivos, suelo, enfermedades o el tiempo.", placeholder: "Escribe o di tu pregunta…", send: "Enviar", open: "Abrir asistente", close: "Cerrar asistente", mic: "Empezar a hablar", stopMic: "Dejar de escuchar", play: "Escuchar respuesta", stop: "Detener voz", auto: "Leer respuestas automáticamente", unsupportedMic: "La entrada de voz no está disponible en este navegador. Puedes escribir.", micError: "El micrófono o el reconocimiento de voz no están disponibles.", noVoice: "No hay una voz instalada para este idioma; la respuesta sigue disponible en texto.", needInternet: "El asistente de IA necesita conexión a Internet.", online: "Asistente en línea", offline: "Sin conexión · solo chat guardado", clear: "Borrar chat guardado", clearConfirm: "¿Borrar el chat de este dispositivo?", language: "Idioma del chat y la voz", listening: "Escuchando… habla", saved: "El chat reciente se guarda en este dispositivo." },
+};
+
 const HISTORY_KEY = "crop-assistant-local-history-v1";
 const LANGUAGE_KEY = "crop-assistant-language-v1";
 const AUTO_SPEAK_KEY = "crop-assistant-auto-speak-v1";
@@ -48,6 +62,7 @@ function savedMessages(): ChatMessage[] {
 }
 
 export default function FarmerChatWidget() {
+  const appSettings = useFarmerSettings();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>(savedMessages);
@@ -57,8 +72,7 @@ export default function FarmerChatWidget() {
   const [language, setLanguage] = useState(() => {
     const stored = localStorage.getItem(LANGUAGE_KEY);
     if (CHAT_LANGUAGES.some((item) => item.code === stored)) return stored!;
-    const uiLanguage = localStorage.getItem("crop-recommendation-ui-language");
-    return CHAT_LANGUAGES.some((item) => item.code === uiLanguage) ? uiLanguage! : "en";
+    return CHAT_LANGUAGES.some((item) => item.code === appSettings.language) ? appSettings.language : "en";
   });
   const [autoSpeak, setAutoSpeak] = useState(localStorage.getItem(AUTO_SPEAK_KEY) === "true");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -68,7 +82,7 @@ export default function FarmerChatWidget() {
   const { sendMessage, isLoading } = useAIChat();
   const { startListening, stopListening, transcript, interimTranscript, isListening, isSupported, error: speechError, setLanguage: setRecognitionLanguage } = useSpeechRecognition();
   const activeLanguage = CHAT_LANGUAGES.find((item) => item.code === language) ?? CHAT_LANGUAGES[0];
-  const copy = CHAT_COPY[language] ?? CHAT_COPY.en;
+  const copy = CHAT_COPY[language] ?? CHAT_COPY_EXTRA[language] ?? CHAT_COPY.en;
   const matchingVoices = useMemo(() => voices.filter((voice) => voice.lang.toLowerCase().startsWith(`${language}-`) || voice.lang.toLowerCase() === language), [voices, language]);
 
   useEffect(() => {
@@ -76,6 +90,9 @@ export default function FarmerChatWidget() {
     setRecognitionLanguage(selected.locale);
     localStorage.setItem(LANGUAGE_KEY, selected.code);
   }, [language, setRecognitionLanguage]);
+  useEffect(() => {
+    if (CHAT_LANGUAGES.some((item) => item.code === appSettings.language)) setLanguage(appSettings.language);
+  }, [appSettings.language]);
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(messages.slice(-60))); }, [messages]);
   useEffect(() => { localStorage.setItem(AUTO_SPEAK_KEY, String(autoSpeak)); }, [autoSpeak]);
   useEffect(() => {
@@ -126,6 +143,7 @@ export default function FarmerChatWidget() {
     try {
       await sendMessage({
         messages: history.map(({ role, content: message }) => ({ role, content: message })),
+        language,
         onDelta: (chunk) => {
           replyTextRef.current += chunk;
           setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content + chunk } : item));
