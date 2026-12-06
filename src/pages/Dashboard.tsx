@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity, ArrowRight, Bug, Check, ChevronRight, CloudSun, Droplets, Leaf,
-  MapPin, Moon, Shovel, Sparkles, Sprout, Sun, Thermometer, Wheat,
+  Activity, ArrowRight, Bot, Bug, Check, ChevronRight, CloudSun, Droplets, Leaf,
+  MapPin, MessageCircle, Moon, Shovel, Sparkles, Sprout, Sun, Thermometer, Wheat,
 } from "lucide-react";
 import FarmerWorkspace from "@/components/FarmerWorkspace";
 import { useFarmerSettings } from "@/hooks/useFarmerSettings";
@@ -143,6 +143,22 @@ export default function Dashboard() {
             <StatCard icon={<CloudSun className="h-4 w-4" />} label={tr("climateFactors")} value="Temp · rain · season" detail={tr("ruleInputs")} />
           </section>
 
+          <section aria-labelledby="feature-hub-title" className="mb-7 rounded-3xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/70 p-4 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{tr("workspace")}</p><h2 id="feature-hub-title" className="mt-1 text-xl font-extrabold sm:text-2xl">{tr("featureHubTitle")}</h2><p className="mt-1 text-sm text-stone-600">{tr("featureHubHelp")}</p></div>
+              <span className="rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800">{auth.verified ? tr("authVerifiedBadge") : tr("localDataOnly")}</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+              <FeatureCard href="#recommend" icon={<Wheat className="h-5 w-5" />} title={tr("featureCropTitle")} description={tr("featureCropHelp")} action={tr("featureOpen")} tone="emerald" />
+              <FeatureCard href="/crop-disease" icon={<Bug className="h-5 w-5" />} title={tr("featureDiseaseTitle")} description={tr("featureDiseaseHelp")} action={tr("featureOpen")} tone="rose" />
+              <FeatureCard href="#profile" icon={<Leaf className="h-5 w-5" />} title={tr("featureToolsTitle")} description={tr("featureToolsHelp")} action={tr("featureOpen")} tone="amber" />
+              <button type="button" onClick={() => window.dispatchEvent(new Event("crop:open-assistant"))} className="group min-h-40 rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-800"><Bot className="h-5 w-5" /></span><span className="mt-3 block font-bold text-stone-900">{tr("featureChatTitle")}</span><span className="mt-1 block min-h-10 text-xs leading-5 text-stone-600">{tr("featureChatHelp")}</span><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-800">{tr("featureOpen")} <MessageCircle className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+              </button>
+              <FeatureCard href={auth.verified ? "/account" : "/auth"} icon={<Activity className="h-5 w-5" />} title={tr("featureAccountTitle")} description={tr("featureAccountHelp")} action={tr("featureOpen")} tone="violet" />
+            </div>
+          </section>
+
           <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1.08fr)_minmax(390px,0.92fr)]">
             <section id="recommend" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{tr("cropPlanning")}</p><h2 className="mt-1 text-xl font-bold">{tr("tellFarm")}</h2><p className="mt-1 text-sm text-stone-500">{tr("compareHelp")}</p></div><span className="hidden h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 sm:flex"><MapPin className="h-5 w-5" /></span></div>
@@ -206,6 +222,13 @@ export default function Dashboard() {
 
 function StatCard({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
   return <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"><div className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-stone-500">{label}</span><span className="text-emerald-700">{icon}</span></div><p className="text-lg font-extrabold tracking-tight text-stone-800">{value}</p><p className="mt-1 text-[11px] text-stone-400">{detail}</p></div>;
+}
+
+function FeatureCard({ href, icon, title, description, action, tone }: { href: string; icon: ReactNode; title: string; description: string; action: string; tone: "emerald" | "rose" | "amber" | "violet" }) {
+  const styles = { emerald: "bg-emerald-50 text-emerald-800", rose: "bg-rose-50 text-rose-800", amber: "bg-amber-50 text-amber-800", violet: "bg-violet-50 text-violet-800" };
+  const content = <><span className={`flex h-10 w-10 items-center justify-center rounded-xl ${styles[tone]}`}>{icon}</span><span className="mt-3 block font-bold text-stone-900">{title}</span><span className="mt-1 block min-h-10 text-xs leading-5 text-stone-600">{description}</span><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-800">{action} <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span></>;
+  const className = "group block min-h-40 rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600";
+  return href.startsWith("/") ? <Link to={href} className={className}>{content}</Link> : <a href={href} className={className}>{content}</a>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

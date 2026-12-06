@@ -96,6 +96,11 @@ export default function FarmerChatWidget() {
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(messages.slice(-60))); }, [messages]);
   useEffect(() => { localStorage.setItem(AUTO_SPEAK_KEY, String(autoSpeak)); }, [autoSpeak]);
   useEffect(() => {
+    const openAssistant = () => setOpen(true);
+    window.addEventListener("crop:open-assistant", openAssistant);
+    return () => window.removeEventListener("crop:open-assistant", openAssistant);
+  }, []);
+  useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
     window.addEventListener("online", sync); window.addEventListener("offline", sync);
     return () => { window.removeEventListener("online", sync); window.removeEventListener("offline", sync); };
