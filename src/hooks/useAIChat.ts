@@ -42,14 +42,16 @@ export function useAIChat() {
         });
 
         if (!resp.ok || !resp.body) {
+          const errorBody = await resp.clone().json().catch(() => null) as { error?: string } | null;
+          const serviceMessage = errorBody?.error;
           if (resp.status === 401) throw new Error("session-expired");
           if (resp.status === 429) {
-            throw new Error("Too many requests. Please wait a moment and try again.");
+            throw new Error(serviceMessage || "Too many requests. Please wait a moment and try again.");
           }
           if (resp.status === 402) {
-            throw new Error("Service temporarily unavailable. Please try again later.");
+            throw new Error(serviceMessage || "Service temporarily unavailable. Please try again later.");
           }
-          throw new Error("Failed to get AI response");
+          throw new Error(serviceMessage || `The assistant could not reply (HTTP ${resp.status}). Please try again.`);
         }
 
         const reader = resp.body.getReader();

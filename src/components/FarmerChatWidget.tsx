@@ -9,25 +9,17 @@ import { createConversation, deleteConversation, deleteMyConversations, listMyCo
 type ChatMessage = { id: string; role: "user" | "assistant"; content: string; is_context?: boolean; is_voice?: boolean };
 type ChatLanguage = { code: string; locale: string; native: string; label: string };
 
-const CHAT_LANGUAGES: ChatLanguage[] = [
-  { code: "en", locale: "en-IN", native: "English", label: "English" },
-  { code: "hi", locale: "hi-IN", native: "हिन्दी", label: "Hindi" },
-  { code: "te", locale: "te-IN", native: "తెలుగు", label: "Telugu" },
-  { code: "ta", locale: "ta-IN", native: "தமிழ்", label: "Tamil" },
-  { code: "bn", locale: "bn-IN", native: "বাংলা", label: "Bengali" },
-  { code: "pa", locale: "pa-IN", native: "ਪੰਜਾਬੀ", label: "Punjabi" },
-  { code: "gu", locale: "gu-IN", native: "ગુજરાતી", label: "Gujarati" },
-  { code: "kn", locale: "kn-IN", native: "ಕನ್ನಡ", label: "Kannada" },
-  { code: "ml", locale: "ml-IN", native: "മലയാളം", label: "Malayalam" },
-  { code: "mr", locale: "mr-IN", native: "मराठी", label: "Marathi" },
-  { code: "or", locale: "or-IN", native: "ଓଡ଼ିଆ", label: "Odia" },
-  { code: "as", locale: "as-IN", native: "অসমীয়া", label: "Assamese" },
-  { code: "hr", locale: "hr-HR", native: "Hrvatski", label: "Croatian" },
-  { code: "fr", locale: "fr-FR", native: "Français", label: "French" },
-  { code: "de", locale: "de-DE", native: "Deutsch", label: "German" },
-  { code: "it", locale: "it-IT", native: "Italiano", label: "Italian" },
-  { code: "es", locale: "es-ES", native: "Español", label: "Spanish" },
-];
+// Gemini's documented text-language list. Text generation can use all of these;
+// recognition and spoken playback still depend on the individual browser/device.
+const GEMINI_LANGUAGE_CODES = `af sq am ar hy as az eu be bn bs bg ca ceb zh co hr cs da dv nl en eo et fil fi fr fy gl ka de el gu ht ha haw he hi hmn hu is ig id ga it ja jv kn kk km ko kri ku ky lo la lv lt lb mk mg ms ml mt mi mr mni-Mtei mn my ne no ny or ps fa pl pt pa ro ru sm gd sr st sn sd si sk sl so es su sw sv tg ta te th tr uk ur ug uz vi cy xh yi yo zu`;
+const displayLanguageName = (locale: string, code: string) => {
+  try { return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code; } catch { return code; }
+};
+const CHAT_LANGUAGES: ChatLanguage[] = GEMINI_LANGUAGE_CODES.split(" ").map((code) => {
+  const label = displayLanguageName("en", code);
+  const native = displayLanguageName(code, code);
+  return { code, locale: code, native, label };
+});
 
 const CHAT_COPY: Record<string, Record<string, string>> = {
   en: { assistant: "Crop Assistant", ask: "Ask about crops, soil, disease, weather, or farming schemes.", placeholder: "Type or speak your farming question…", send: "Send", open: "Open farmer assistant", close: "Close assistant", mic: "Start speaking", stopMic: "Stop listening", play: "Listen to this reply", stop: "Stop speaking", auto: "Speak replies automatically", unsupportedMic: "Voice input is unavailable in this browser. You can type your question.", micError: "Microphone or speech recognition is unavailable. Check browser permission and try typing.", noVoice: "No installed speech voice matches this language. The reply is still available as text.", needInternet: "The AI assistant needs an internet connection. Saved chat history is still available on this device.", configError: "The assistant is not connected. Configure its Supabase URL, publishable key, and deployed chat function.", online: "Assistant online", offline: "Offline · saved chat only", clear: "Clear saved chat", clearConfirm: "Clear chat history saved on this device?", language: "Chat and speech language", listening: "Listening… speak now", saved: "Recent chat is saved on this device." },
@@ -192,51 +184,55 @@ export default function FarmerChatWidget() {
     setError(null); setVoiceStatus(""); replyTextRef.current = "";
     let conversationId = activeConversationId;
     let nextConversation: ChatConversation | null = null;
-    try {
-      if (!conversationId) {
+    let historySaveFailed = false;
+    if (!conversationId) {
+      try {
         nextConversation = await createConversation(auth.user.id, question.slice(0, 72));
         conversationId = nextConversation.id;
         setConversations((current) => [nextConversation!, ...current]);
         setActiveConversationId(conversationId);
-      }
+      } catch { historySaveFailed = true; }
+    }
 
-      await saveChatMessage({ conversationId, role: "user", content: question });
-      const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question };
-      const assistantId = crypto.randomUUID();
-      const history = [...messages, userMessage];
-      setMessages([...history, { id: assistantId, role: "assistant", content: "" }]);
-      setDraft("");
+    if (conversationId) {
+      try { await saveChatMessage({ conversationId, role: "user", content: question }); }
+      catch { historySaveFailed = true; }
+    }
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question };
+    const assistantId = crypto.randomUUID();
+    const history = [...messages, userMessage];
+    setMessages([...history, { id: assistantId, role: "assistant", content: "" }]);
+    setDraft("");
 
-      try {
-        await sendMessage({
-          messages: [
-            ...history.filter((item) => item.is_context).map((item) => ({ role: "user" as const, content: `Saved AI-generated crop image analysis context (not a confirmed diagnosis):\n${item.content}` })),
-            ...history.filter((item) => !item.is_context).slice(-23).map(({ role, content: message }) => ({ role, content: message })),
-          ], language,
-          onDelta: (chunk) => {
-            replyTextRef.current += chunk;
-            setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content + chunk } : item));
-            requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; });
-          },
-          onDone: () => {
-            const answer = replyTextRef.current.trim();
-            if (answer) {
-              void saveChatMessage({ conversationId: conversationId!, role: "assistant", content: answer })
+    try {
+      await sendMessage({
+        messages: [
+          ...history.filter((item) => item.is_context).map((item) => ({ role: "user" as const, content: `Saved AI-generated crop image analysis context (not a confirmed diagnosis):\n${item.content}` })),
+          ...history.filter((item) => !item.is_context).slice(-23).map(({ role, content: message }) => ({ role, content: message })),
+        ], language,
+        onDelta: (chunk) => {
+          replyTextRef.current += chunk;
+          setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content + chunk } : item));
+          requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; });
+        },
+        onDone: () => {
+          const answer = replyTextRef.current.trim();
+          if (answer) {
+            if (conversationId && !historySaveFailed) {
+              void saveChatMessage({ conversationId, role: "assistant", content: answer })
                 .then(refreshConversations).catch(() => setError(actions.saveError));
-              if (autoSpeak) speak(answer, assistantId);
+            } else {
+              setError(actions.saveError);
             }
-          },
-        });
-      } catch (caught) {
-        setMessages((current) => current.filter((item) => item.id !== assistantId));
-        setDraft(question);
-        const reason = caught instanceof Error ? caught.message : "";
-        setError(reason === "offline" || /failed to fetch|network/i.test(reason) ? copy.needInternet : reason === "session-expired" ? "Your sign-in expired. Sign in again to continue." : reason === "not-configured" ? (copy.configError ?? CHAT_COPY.en.configError) : (reason || copy.needInternet));
-      }
-    } catch {
-      if (nextConversation) setConversations((current) => current.filter((item) => item.id !== nextConversation?.id));
-      setError(actions.saveError);
+            if (autoSpeak) speak(answer, assistantId);
+          }
+        },
+      });
+    } catch (caught) {
+      setMessages((current) => current.filter((item) => item.id !== assistantId));
       setDraft(question);
+      const reason = caught instanceof Error ? caught.message : "";
+      setError(reason === "offline" || /failed to fetch|network/i.test(reason) ? copy.needInternet : reason === "session-expired" ? "Your sign-in expired. Sign in again to continue." : reason === "not-configured" ? (copy.configError ?? CHAT_COPY.en.configError) : (reason || copy.needInternet));
     }
   };
 

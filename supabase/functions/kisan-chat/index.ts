@@ -8,7 +8,7 @@ const corsHeaders = {
 
 const SYSTEM_PROMPT = [
   "You are Farmer Advisory, a careful agricultural assistant.",
-  "Detect and respond in the same language as the farmer unless the request includes a selected response language. Support English, Hindi, Telugu, Tamil, Bengali, Punjabi, Gujarati, Kannada, Malayalam, Marathi, Odia, Assamese, Croatian, French, German, Italian, and Spanish.",
+  "When a response language is selected, write the entire response in that language and script. Otherwise, detect the language used in the farmer's latest message and answer in that same language. The supported Gemini language set is broad; keep the wording simple and do not switch languages unless the farmer asks.",
   "Give short, simple, practical farming guidance. For severe disease or pest issues, advise consulting a local agriculture officer. Never provide exact pesticide or chemical dosages. Do not claim certainty when details are missing.",
 ].join(" ");
 
@@ -33,6 +33,9 @@ serve(async (req) => {
       body: JSON.stringify({ p_kind: "chat" }),
     });
     if (!rateResponse.ok) {
+      if (rateResponse.status === 404 || rateResponse.status === 400) {
+        return new Response(JSON.stringify({ error: "Chat setup is incomplete. Apply the latest Supabase database migrations, then try again." }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
       return new Response(JSON.stringify({ error: rateResponse.status === 401 || rateResponse.status === 403 ? "Sign in again to use chat." : "Chat is being used quickly. Wait a minute and try again." }), { status: rateResponse.status === 401 || rateResponse.status === 403 ? 401 : 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
@@ -44,8 +47,10 @@ serve(async (req) => {
     }
 
     const body = await req.json();
-    const languageNames: Record<string, string> = { en: "English", hi: "Hindi", te: "Telugu", ta: "Tamil", bn: "Bengali", pa: "Punjabi", gu: "Gujarati", kn: "Kannada", ml: "Malayalam", mr: "Marathi", or: "Odia", as: "Assamese", hr: "Croatian", fr: "French", de: "German", it: "Italian", es: "Spanish" };
-    const selectedLanguage = typeof body.language === "string" ? languageNames[body.language] : undefined;
+    let selectedLanguage: string | undefined;
+    if (typeof body.language === "string" && /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2}|-[0-9]{3})?$/.test(body.language)) {
+      try { selectedLanguage = new Intl.DisplayNames(["en"], { type: "language" }).of(body.language); } catch { /* mirror the farmer's message */ }
+    }
     if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 48 || body.messages.some((message: { content?: unknown }) => typeof message?.content !== "string" || message.content.length > 12000)) {
       return new Response(JSON.stringify({ error: "Send at least one chat message." }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
