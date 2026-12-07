@@ -238,8 +238,6 @@
 .dashboard-video-background { pointer-events: none; user-select: none; filter: saturate(.78) contrast(.96); }
 .dashboard-video-overlay { background: linear-gradient(180deg, rgb(246 248 244 / .76), rgb(246 248 239 / .88)); }
 .dark .dashboard-video-overlay { background: linear-gradient(180deg, rgb(18 23 19 / .80), rgb(18 23 19 / .88)); }
-.dashboard-sidebar { background-color: #f7f8f3; }
-.dark .dashboard-sidebar { background-color: hsl(var(--card)); border-color: hsl(var(--border)); }
 .dark .dashboard-shell .bg-white { background-color: hsl(var(--card)); color: hsl(var(--card-foreground)); }
 .dark .dashboard-shell [class*="bg-white/"] { background-color: hsl(var(--card) / .84); color: hsl(var(--card-foreground)); }
 .dark .dashboard-shell [class*="from-white"] {
@@ -267,7 +265,8 @@
 .dark .dashboard-shell [class*="text-stone-500"],
 .dark .dashboard-shell [class*="text-stone-400"] { color: hsl(var(--muted-foreground)); }
 .dark .dashboard-shell [class*="text-emerald-800"],
-.dark .dashboard-shell [class*="text-emerald-700"] { color: hsl(145 55% 68%); }
+.dark .dashboard-shell [class*="text-emerald-700"],
+.dark .dashboard-shell [class*="text-emerald-900"] { color: hsl(145 55% 68%); }
 .dark .dashboard-shell [class*="text-amber-800"],
 .dark .dashboard-shell [class*="text-amber-700"] { color: hsl(42 90% 70%); }
 .dark .dashboard-shell [class*="text-rose-800"],

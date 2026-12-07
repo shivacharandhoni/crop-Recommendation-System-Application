@@ -104,26 +104,8 @@ export default function Dashboard() {
         <source src="/videos/farm-aerial.mp4" type="video/mp4" />
       </video>
       <div className="dashboard-video-overlay fixed inset-0 z-[1] pointer-events-none" aria-hidden="true" />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1500px]">
-        <aside className="dashboard-sidebar hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-[#f7f8f3] px-5 py-6 lg:flex">
-          <Link to="/" className="mb-10 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Sprout className="h-6 w-6" /></span>
-            <span><span className="block font-extrabold tracking-tight">Crop Recommendation</span><span className="text-xs text-stone-500">Agricultural decision support</span></span>
-          </Link>
-          <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-stone-400">{tr("workspace")}</p>
-          <nav className="space-y-1">
-            <Link to="/" className="flex items-center gap-3 rounded-xl bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-800"><Activity className="h-4 w-4" /> {tr("overview")}</Link>
-            <a href="#recommend" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-stone-600 hover:bg-stone-50"><Wheat className="h-4 w-4" /> {tr("recommendationsNav")}</a>
-            <Link to="/crop-disease" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-stone-600 hover:bg-stone-50"><Bug className="h-4 w-4" /> {tr("diseaseScan")}</Link>
-            <a href="#profile" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-stone-600 hover:bg-stone-50"><Leaf className="h-4 w-4" /> {tr("farmerTools")}</a>
-          </nav>
-          <div className="mt-auto rounded-2xl bg-[#f4f6ed] p-4">
-            <div className="mb-2 flex items-center gap-2 text-emerald-800"><CloudSun className="h-4 w-4" /><span className="text-xs font-bold">{tr("farmAdvisory")}</span></div>
-            <p className="text-xs leading-5 text-stone-600">{tr("sidebarHelp")}</p>
-          </div>
-        </aside>
-
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+      <div className="relative z-10 mx-auto min-h-screen max-w-[1500px]">
+        <main className="min-w-0 px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
           <header className="mb-7 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 lg:hidden"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white"><Sprout className="h-5 w-5" /></span><span className="font-bold">Crop Recommendation</span></div>
             <div className="hidden lg:block"><p className="text-sm text-stone-500">{tr("cropPlanning")}</p><h1 className="text-xl font-bold">Crop Recommendation System</h1></div>
@@ -138,7 +120,14 @@ export default function Dashboard() {
             </div>
           </header>
 
-          <section className="relative mb-6 overflow-hidden rounded-[28px] bg-gradient-to-r from-[#174d37] via-[#216448] to-[#39794b] px-6 py-7 text-white sm:px-9 sm:py-9">
+          <nav aria-label={tr("workspace")} className="mb-6 flex max-w-full gap-2 overflow-x-auto pb-1">
+            <a href="#overview" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900 shadow-sm transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Activity className="h-4 w-4" />{tr("overview")}</a>
+            <a href="#recommend" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-emerald-300 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Wheat className="h-4 w-4" />{tr("recommendationsNav")}</a>
+            <Link to="/crop-disease" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-emerald-300 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Bug className="h-4 w-4" />{tr("diseaseScan")}</Link>
+            <a href={auth.verified ? "#profile" : "/auth?returnTo=%2F%23feature-hub-title"} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 text-sm font-semibold text-stone-700 shadow-sm transition hover:border-emerald-300 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Leaf className="h-4 w-4" />{tr("farmerTools")}</a>
+          </nav>
+
+          <section id="overview" className="relative mb-6 overflow-hidden rounded-[28px] bg-gradient-to-r from-[#174d37] via-[#216448] to-[#39794b] px-6 py-7 text-white sm:px-9 sm:py-9">
             <div className="relative z-10 max-w-2xl">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-emerald-50"><Sparkles className="h-3.5 w-3.5" /> {tr("cropPlan")}</div>
               <h2 className="max-w-xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{tr("heroTitle")}</h2>
