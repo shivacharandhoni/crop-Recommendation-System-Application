@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Activity, ArrowRight, Bot, Bug, Check, ChevronRight, CloudSun, Droplets, Leaf,
   MapPin, MessageCircle, Moon, Shovel, Sparkles, Sprout, Sun, Thermometer, Wheat,
@@ -44,6 +44,7 @@ const labelClass = "mb-1.5 block text-xs font-semibold text-stone-600";
 export default function Dashboard() {
   const settings = useFarmerSettings();
   const auth = useAuth();
+  const navigate = useNavigate();
   const tr = (key: string) => t(settings.language, key);
   const [form, setForm] = useState<FarmInputs>(initialInputs);
   const [result, setResult] = useState<RecommendationResult | null>(null);
@@ -52,6 +53,14 @@ export default function Dashboard() {
   const [yieldLoading, setYieldLoading] = useState(false);
   const [error, setError] = useState("");
   const [apiReady, setApiReady] = useState<boolean | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(preference.matches);
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     fetch(apiUrl("/api/health")).then((response) => response.json()).then((data) => setApiReady(Boolean(data.model_ready))).catch(() => setApiReady(false));
@@ -63,6 +72,7 @@ export default function Dashboard() {
 
   const getRecommendations = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!auth.verified) { navigate(`/auth?returnTo=${encodeURIComponent("/#recommend")}`); return; }
     setLoading(true); setError(""); setYieldResult(null);
     try {
       const response = await fetch(apiUrl("/api/recommendations"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
@@ -89,9 +99,13 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="dashboard-shell min-h-screen bg-[#f7f8f3] text-stone-800">
-      <div className="mx-auto flex min-h-screen max-w-[1500px]">
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-white px-5 py-6 lg:flex">
+    <div className="dashboard-shell relative isolate min-h-screen bg-[#f7f8f3] text-stone-800">
+      <video className="dashboard-video-background fixed inset-0 z-0 h-full w-full object-cover" autoPlay={!reducedMotion} loop={!reducedMotion} muted playsInline preload="metadata" poster="/videos/farm-aerial-poster.jpg" aria-hidden="true" tabIndex={-1}>
+        <source src="/videos/farm-aerial.mp4" type="video/mp4" />
+      </video>
+      <div className="dashboard-video-overlay fixed inset-0 z-[1] pointer-events-none" aria-hidden="true" />
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-[1500px]">
+        <aside className="hidden w-64 shrink-0 flex-col border-r border-white/60 bg-white/78 px-5 py-6 backdrop-blur-md lg:flex">
           <Link to="/" className="mb-10 flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Sprout className="h-6 w-6" /></span>
             <span><span className="block font-extrabold tracking-tight">Crop Recommendation</span><span className="text-xs text-stone-500">Agricultural decision support</span></span>
@@ -129,11 +143,8 @@ export default function Dashboard() {
               <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-emerald-50"><Sparkles className="h-3.5 w-3.5" /> {tr("cropPlan")}</div>
               <h2 className="max-w-xl text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{tr("heroTitle")}</h2>
               <p className="mt-3 max-w-xl text-sm leading-6 text-emerald-50/85">{tr("heroText")}</p>
-              <div className="mt-5 flex flex-wrap gap-2"><a href="#recommend" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e6bd61] px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-[#f0cf7d]">{tr("heroButton")} <ArrowRight className="h-4 w-4" /></a><a href="#profile" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/60 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20"><Leaf className="h-4 w-4" />{tr("farmerTools")}</a></div>
+              <div className="mt-5 flex flex-wrap gap-2"><a href={auth.verified ? "#recommend" : "/auth?returnTo=%2F%23recommend"} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#e6bd61] px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-[#f0cf7d]">{tr("heroButton")} <ArrowRight className="h-4 w-4" /></a><a href={auth.verified ? "#profile" : "/auth?returnTo=%2F%23profile"} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/60 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/20"><Leaf className="h-4 w-4" />{tr("farmerTools")}</a></div>
             </div>
-            <div className="pointer-events-none absolute -right-4 -top-20 hidden h-80 w-80 rounded-full border border-white/10 sm:block" />
-            <div className="pointer-events-none absolute -right-1 -top-12 hidden h-64 w-64 rounded-full border border-white/10 sm:block" />
-            <Leaf className="pointer-events-none absolute bottom-[-32px] right-12 hidden h-52 w-52 rotate-[-22deg] text-white/10 sm:block" />
           </section>
 
           <section className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -149,16 +160,19 @@ export default function Dashboard() {
               <span className="rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800">{auth.verified ? tr("authVerifiedBadge") : tr("localDataOnly")}</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              <FeatureCard href="#recommend" icon={<Wheat className="h-5 w-5" />} title={tr("featureCropTitle")} description={tr("featureCropHelp")} action={tr("featureOpen")} tone="emerald" />
+              <FeatureCard href={auth.verified ? "#recommend" : "/auth?returnTo=%2F%23recommend"} icon={<Wheat className="h-5 w-5" />} title={tr("featureCropTitle")} description={tr("featureCropHelp")} action={auth.verified ? tr("featureOpen") : tr("authSignIn")} tone="emerald" />
               <FeatureCard href="/crop-disease" icon={<Bug className="h-5 w-5" />} title={tr("featureDiseaseTitle")} description={tr("featureDiseaseHelp")} action={tr("featureOpen")} tone="rose" />
-              <FeatureCard href="#profile" icon={<Leaf className="h-5 w-5" />} title={tr("featureToolsTitle")} description={tr("featureToolsHelp")} action={tr("featureOpen")} tone="amber" />
-              <button type="button" onClick={() => window.dispatchEvent(new Event("crop:open-assistant"))} className="group min-h-40 rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-800"><Bot className="h-5 w-5" /></span><span className="mt-3 block font-bold text-stone-900">{tr("featureChatTitle")}</span><span className="mt-1 block min-h-10 text-xs leading-5 text-stone-600">{tr("featureChatHelp")}</span><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-800">{tr("featureOpen")} <MessageCircle className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+              <FeatureCard href={auth.verified ? "#profile" : "/auth?returnTo=%2F%23profile"} icon={<Leaf className="h-5 w-5" />} title={tr("featureToolsTitle")} description={tr("featureToolsHelp")} action={auth.verified ? tr("featureOpen") : tr("authSignIn")} tone="amber" />
+              <button type="button" onClick={() => auth.verified ? window.dispatchEvent(new Event("crop:open-assistant")) : navigate(`/auth?returnTo=${encodeURIComponent("/")}`)} className="group min-h-40 rounded-2xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-800"><Bot className="h-5 w-5" /></span><span className="mt-3 block font-bold text-stone-900">{tr("featureChatTitle")}</span><span className="mt-1 block min-h-10 text-xs leading-5 text-stone-600">{tr("featureChatHelp")}</span><span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-800">{auth.verified ? tr("featureOpen") : tr("authSignIn")} <MessageCircle className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
               </button>
-              <FeatureCard href={auth.verified ? "/account" : "/auth"} icon={<Activity className="h-5 w-5" />} title={tr("featureAccountTitle")} description={tr("featureAccountHelp")} action={tr("featureOpen")} tone="violet" />
+              <FeatureCard href={auth.verified ? "/account" : "/auth?returnTo=%2F%23feature-hub-title"} icon={<Activity className="h-5 w-5" />} title={tr("featureAccountTitle")} description={tr("featureAccountHelp")} action={auth.verified ? tr("featureOpen") : tr("authSignIn")} tone="violet" />
             </div>
           </section>
 
+          {!auth.verified && <section id="recommend" className="mb-7 rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-9"><div className="mx-auto max-w-2xl text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><Sprout className="h-7 w-7"/></span><h2 className="mt-4 text-2xl font-extrabold">{tr("publicToolsTitle")}</h2><p className="mt-2 text-sm leading-6 text-stone-600">{tr("publicToolsHelp")}</p><div className="mt-5 flex flex-wrap justify-center gap-3"><Link to={`/auth?returnTo=${encodeURIComponent("/#recommend")}`} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-800 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-900">{tr("authSignIn")}</Link><Link to="/auth?mode=signup&returnTo=%2F%23recommend" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-emerald-800 px-5 py-3 text-sm font-bold text-emerald-900 hover:bg-emerald-50">{tr("authCreate")}</Link></div><p className="mt-4 text-xs text-stone-500">{tr("featureCropTitle")} · {tr("featureDiseaseTitle")} · {tr("featureChatTitle")} · {tr("featureToolsTitle")}</p></div></section>}
+
+          {auth.verified && <>
           <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1.08fr)_minmax(390px,0.92fr)]">
             <section id="recommend" className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="mb-5 flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">{tr("cropPlanning")}</p><h2 className="mt-1 text-xl font-bold">{tr("tellFarm")}</h2><p className="mt-1 text-sm text-stone-500">{tr("compareHelp")}</p></div><span className="hidden h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 sm:flex"><MapPin className="h-5 w-5" /></span></div>
@@ -210,8 +224,8 @@ export default function Dashboard() {
             }))}
             onUpdateForm={(values) => setForm((current) => ({ ...current, ...values }))}
           />
+          </>}
           <p className="mt-7 flex items-center gap-2 text-[11px] text-stone-400"><Thermometer className="h-3.5 w-3.5" /><Droplets className="h-3.5 w-3.5" /> Recommendations combine crop suitability with bundled Random Forest yield estimates; results depend on the supplied farm information.</p>
-          {!auth.verified && <p className="mt-5 rounded-xl bg-stone-100 px-3 py-2 text-xs text-stone-600">{auth.configured ? tr("localDataOnly") : tr("authLocalOnly")}</p>}
           <details className="mt-3 text-xs text-stone-500"><summary className="min-h-10 cursor-pointer font-semibold">{tr("languageCoverage")}</summary><p className="pb-2">{tr("languageLimit")}</p></details>
           <SiteFooter />
         </main>

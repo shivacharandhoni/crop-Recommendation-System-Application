@@ -4,7 +4,8 @@ import { hasPreferenceConsent } from "@/lib/cookieConsent";
 
 const languageKey = "crop-recommendation-ui-language";
 const countryKey = "crop-recommendation-country";
-const themeKey = "crop-recommendation-theme";
+// A new key prevents a previously auto-detected OS theme from being mistaken for an explicit user choice.
+const themeKey = "crop-recommendation-theme-choice";
 
 export function useFarmerSettings() {
   const [language, setLanguageState] = useState<UiLanguage>(() => {
@@ -15,7 +16,7 @@ export function useFarmerSettings() {
   const [country, setCountryState] = useState(() => hasPreferenceConsent() ? localStorage.getItem(countryKey) || "IN" : "IN");
   const [dark, setDark] = useState(() => {
     const saved = hasPreferenceConsent() ? localStorage.getItem(themeKey) : null;
-    return saved ? saved === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+    return saved === "dark";
   });
 
   useEffect(() => {

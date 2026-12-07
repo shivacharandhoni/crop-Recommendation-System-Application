@@ -166,6 +166,10 @@
     min-height: 100vh;
   }
 
+  .dark .sky-gradient {
+    background: linear-gradient(180deg, hsl(var(--background)), hsl(var(--background)) 72%, hsl(var(--muted)));
+  }
+
   .bg-leaf {
     background-color: hsl(var(--leaf));
   }
@@ -230,8 +234,12 @@
 }
 
 /* Preserve readable fixed-palette dashboard cards when the shared theme is dark. */
-.dark .dashboard-shell { background-color: hsl(var(--background)); color: hsl(var(--foreground)); }
+.dark .dashboard-shell { background-color: hsl(var(--background) / .32); color: hsl(var(--foreground)); }
+.dashboard-video-background { pointer-events: none; user-select: none; filter: saturate(.9) contrast(.97); }
+.dashboard-video-overlay { background: linear-gradient(180deg, rgb(232 244 246 / .34), rgb(246 248 239 / .60)); }
+.dark .dashboard-video-overlay { background: linear-gradient(180deg, rgb(11 24 18 / .62), rgb(11 24 18 / .78)); }
 .dark .dashboard-shell .bg-white { background-color: hsl(var(--card)); color: hsl(var(--card-foreground)); }
+.dark .dashboard-shell [class*="bg-white/"] { background-color: hsl(var(--card) / .84); color: hsl(var(--card-foreground)); }
 .dark .dashboard-shell [class*="bg-stone-50"],
 .dark .dashboard-shell [class*="bg-stone-100"],
 .dark .dashboard-shell [class*="bg-[#f7f8f3]"],
@@ -253,3 +261,13 @@
 .dark .dashboard-shell input,
 .dark .dashboard-shell select,
 .dark .dashboard-shell textarea { background-color: hsl(var(--card)); color: hsl(var(--foreground)); border-color: hsl(var(--border)); }
+
+.signup-page { isolation: isolate; background: linear-gradient(145deg, #164d38, #34784b 56%, #6c9952); }
+.dark .signup-page { background: linear-gradient(145deg, #102d23, #194333 56%, #2b5738); }
+.signup-garden { background: linear-gradient(135deg, #124d39, #3c8151); }
+.signup-landscape { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+.signup-plants { transform-origin: 50% 100%; animation: signup-sway 5s ease-in-out infinite; }
+@keyframes signup-sway { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.hero-field-art { transform: perspective(1000px) rotateY(-9deg) rotateX(5deg); transform-origin: right center; }
+.hero-field-plants { transform-origin: 50% 100%; animation: signup-sway 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .signup-plants { animation: none; } }

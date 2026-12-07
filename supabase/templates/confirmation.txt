@@ -1,0 +1,10 @@
+Crop Recommendation System
+
+Confirm your email
+
+Thanks for creating an account. Confirm this email address to finish signing up and open your farmer dashboard.
+
+Confirm your email using this link:
+{{ .ConfirmationURL }}
+
+If you did not create this account, you can ignore this email.

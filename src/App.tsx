@@ -27,7 +27,7 @@ const App = () => (
         <BrowserRouter>
           <ScrollRestoration />
           <Routes>
-            <Route path="/" element={<VerifiedRoute><Dashboard /></VerifiedRoute>} />
+            <Route path="/" element={<Dashboard />} />
             <Route path="/assistant" element={<Navigate to="/" replace />} />
             <Route path="/crop-disease" element={<VerifiedRoute><CropDiseaseDetector /></VerifiedRoute>} />
             <Route path="/auth" element={<AuthPage />} />

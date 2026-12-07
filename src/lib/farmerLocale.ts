@@ -14,7 +14,7 @@ const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 export const COUNTRIES = ISO_3166_ALPHA2.map((code) => ({ code, name: countryNames.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name));
 
 const en: Record<string, string> = {
-  settings: "Preferences", country: "Country", language: "Interface language", theme: "Theme", light: "Light", dark: "Dark",
+  settings: "Preferences", country: "Country", language: "Interface language", theme: "Theme", light: "Light", dark: "Dark", publicToolsTitle: "Sign in when you’re ready to use the tools", publicToolsHelp: "Browse the site freely. Sign in to run crop recommendations, disease scans, chat, and save your farm workspace.",
   languageLimit: "English, Hindi and Telugu are translated across the main farmer screens. Croatian, French, German, Italian and Spanish have core translations; some technical details fall back to English. Speech depends on your browser and installed voices.",
   languageCoverage: "Language and speech support", localDataOnly: "You are using this app locally. Sign in with a verified email to enable private cloud sync.",
   tools: "Farm tools", profile: "Farm profile", profileHelp: "Save only details you need. Your profile stays on this device unless you turn on cloud sync.",
@@ -44,7 +44,7 @@ const en: Record<string, string> = {
 };
 
 const hi: Record<string, string> = {
-  settings: "प्राथमिकताएँ", country: "देश", language: "इंटरफ़ेस भाषा", theme: "थीम", light: "हल्की", dark: "गहरी",
+  settings: "प्राथमिकताएँ", country: "देश", language: "इंटरफ़ेस भाषा", theme: "थीम", light: "हल्की", dark: "गहरी", publicToolsTitle: "औज़ार इस्तेमाल करने के लिए तैयार हों, तब साइन इन करें", publicToolsHelp: "वेबसाइट बिना साइन इन देख सकते हैं। फसल सुझाव, रोग जाँच, चैट और खेत की जानकारी सहेजने के लिए साइन इन करें।",
   languageLimit: "इंटरफ़ेस अनुवाद अंग्रेज़ी, हिंदी और तेलुगु में उपलब्ध हैं। आवाज़ विकल्प आपके ब्राउज़र और स्थापित आवाज़ों पर निर्भर हैं।",
   tools: "किसान उपकरण", profile: "खेत की प्रोफ़ाइल", profileHelp: "केवल ज़रूरी जानकारी सहेजें। क्लाउड सिंक चालू करने तक प्रोफ़ाइल इसी डिवाइस पर रहती है।",
   location: "स्थान", state: "राज्य / क्षेत्र", district: "शहर / ज़िला", land: "भूमि का आकार", areaUnit: "क्षेत्र इकाई", hectares: "हेक्टेयर", acres: "एकड़",
@@ -69,7 +69,7 @@ const hi: Record<string, string> = {
 };
 
 const te: Record<string, string> = {
-  settings: "ప్రాధాన్యతలు", country: "దేశం", language: "ఇంటర్‌ఫేస్ భాష", theme: "థీమ్", light: "లైట్", dark: "డార్క్",
+  settings: "ప్రాధాన్యతలు", country: "దేశం", language: "ఇంటర్‌ఫేస్ భాష", theme: "థీమ్", light: "లైట్", dark: "డార్క్", publicToolsTitle: "సాధనాలు ఉపయోగించడానికి సిద్ధమైనప్పుడు సైన్ ఇన్ చేయండి", publicToolsHelp: "సైన్ ఇన్ చేయకుండానే సైట్ చూడండి. పంట సూచనలు, వ్యాధి స్కాన్, చాట్, పొలం వివరాలు సేవ్ చేయడానికి సైన్ ఇన్ చేయండి.",
   languageLimit: "ఇంటర్‌ఫేస్ అనువాదాలు ఇంగ్లీష్, హిందీ, తెలుగు భాషల్లో ఉన్నాయి. వాయిస్ ఎంపికలు మీ బ్రౌజర్ మరియు ఇన్‌స్టాల్ చేసిన వాయిస్‌లపై ఆధారపడతాయి.",
   tools: "వ్యవసాయ సాధనాలు", profile: "పొలం ప్రొఫైల్", profileHelp: "అవసరమైన వివరాలనే సేవ్ చేయండి. క్లౌడ్ సింక్ ఆన్ చేసే వరకు ప్రొఫైల్ ఈ పరికరంలోనే ఉంటుంది.",
   location: "ప్రాంతం", state: "రాష్ట్రం / ప్రాంతం", district: "పట్టణం / జిల్లా", land: "భూమి విస్తీర్ణం", areaUnit: "విస్తీర్ణ యూనిట్", hectares: "హెక్టార్లు", acres: "ఎకరాలు",
@@ -163,6 +163,12 @@ const diseaseLocales: Partial<Record<UiLanguage, Record<string, string>>> = {
   te: { diseaseImagePrivacy: "మీ చిత్రం విశ్లేషణ కోసం Supabase ద్వారా ఎంచుకున్న AI సేవకు పంపబడుతుంది. ఈ యాప్ చిత్రాన్ని నిల్వ చేయదు. సేవ చిత్రాన్ని ఎలా నిర్వహిస్తుందో దాని నిబంధనలు, సెట్టింగ్‌లపై ఆధారపడి ఉంటుంది.", diseaseCropName: "పంట పేరు (ఐచ్ఛికం)", diseaseCropPlaceholder: "ఉదాహరణకు, టమాటా", diseaseInterpretationCaveat: "ఇది AI రూపొందించిన సూచన మాత్రమే; నిర్ధారిత నిర్ధారణ కాదు. చికిత్సకు ముందు స్థానిక వ్యవసాయ అధికారిని సంప్రదించండి.", diseaseAskAssistant: "ఈ ఫలితం గురించి సహాయకుడిని అడగండి" },
 };
 
+const authMessages: Partial<Record<UiLanguage, Record<string, string>>> = {
+  en: { authCheckInbox: "If we can create your account, a verification email will be sent. Check your inbox and Spam/Junk folder. If it does not arrive, enter the same email and choose Resend verification.", authResendGeneric: "If an unverified account matches that address, a new verification email will be sent. Check your inbox and Spam/Junk folder.", authRecoveryGeneric: "If an account matches that address, password reset instructions will be sent. Check your inbox and Spam/Junk folder.", authExpiredLink: "This link is expired or invalid. For email verification, request another verification email. For a password reset, request a new reset email.", authProviderWeakPassword: "Supabase rejected this password under the project's server-side password policy. Meet all the password requirements shown above and try again.", authNetworkError: "We could not reach the sign-in service. Check your internet connection and try again." },
+  hi: { authCheckInbox: "यदि खाता बनाया जा सकता है, तो सत्यापन ईमेल भेजा जाएगा। Inbox और Spam/Junk फ़ोल्डर देखें। ईमेल न मिले तो यही ईमेल पता डालकर फिर से सत्यापन ईमेल भेजें।", authResendGeneric: "यदि इस पते से अप्रमाणित खाता जुड़ा है, तो नया सत्यापन ईमेल भेजा जाएगा। Inbox और Spam/Junk देखें।", authRecoveryGeneric: "यदि इस पते से खाता जुड़ा है, तो पासवर्ड रीसेट निर्देश भेजे जाएँगे। Inbox और Spam/Junk देखें।", authExpiredLink: "यह लिंक समाप्त हो गया है या मान्य नहीं है। ईमेल सत्यापन के लिए नया सत्यापन ईमेल माँगें। पासवर्ड रीसेट के लिए नया रीसेट ईमेल माँगें।", authProviderWeakPassword: "Supabase ने सर्वर की पासवर्ड नीति के अनुसार यह पासवर्ड अस्वीकार किया। ऊपर दी गई सभी शर्तें पूरी करें और फिर कोशिश करें।", authNetworkError: "साइन-इन सेवा से संपर्क नहीं हो सका। इंटरनेट जाँचकर फिर कोशिश करें।" },
+  te: { authCheckInbox: "ఖాతా సృష్టించగలిగితే ధృవీకరణ ఇమెయిల్ పంపబడుతుంది. Inbox మరియు Spam/Junk ఫోల్డర్ చూడండి. రాకపోతే అదే ఇమెయిల్ ఇచ్చి Resend verification ఎంచుకోండి.", authResendGeneric: "ఈ ఇమెయిల్‌కు ధృవీకరించని ఖాతా ఉంటే కొత్త ధృవీకరణ మెయిల్ పంపబడుతుంది. Inbox, Spam/Junk చూడండి.", authRecoveryGeneric: "ఈ ఇమెయిల్‌కు ఖాతా ఉంటే పాస్‌వర్డ్ రీసెట్ సూచనలు పంపబడతాయి. Inbox, Spam/Junk చూడండి.", authExpiredLink: "ఈ లింక్ గడువు ముగిసింది లేదా చెల్లదు. ఇమెయిల్ ధృవీకరణకు కొత్త ధృవీకరణ మెయిల్ అడగండి. పాస్‌వర్డ్ రీసెట్‌కు కొత్త రీసెట్ మెయిల్ అడగండి.", authProviderWeakPassword: "ప్రాజెక్ట్ సర్వర్ పాస్‌వర్డ్ విధానం ప్రకారం Supabase ఈ పాస్‌వర్డ్‌ను తిరస్కరించింది. పైన ఉన్న అన్ని అవసరాలను పాటించి మళ్లీ ప్రయత్నించండి.", authNetworkError: "సైన్-ఇన్ సేవను చేరుకోలేకపోయాం. ఇంటర్నెట్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి." },
+};
+
 export function t(language: UiLanguage, key: string) {
-  return dictionaries[language]?.[key] ?? diseaseLocales[language]?.[key] ?? featureLocales[language]?.[key] ?? coreLocales[language]?.[key] ?? dashboard[language]?.[key] ?? en[key] ?? dashboard.en?.[key] ?? key;
+  return authMessages[language]?.[key] ?? authMessages.en?.[key] ?? dictionaries[language]?.[key] ?? diseaseLocales[language]?.[key] ?? featureLocales[language]?.[key] ?? coreLocales[language]?.[key] ?? dashboard[language]?.[key] ?? en[key] ?? dashboard.en?.[key] ?? key;
 }

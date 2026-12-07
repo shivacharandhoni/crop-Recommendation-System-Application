@@ -1,0 +1,8 @@
+Crop Recommendation System
+
+Confirm your email change
+
+A change to the email address for your farmer account was requested. Confirm it using this secure link:
+{{ .ConfirmationURL }}
+
+If you did not request this change, ignore this email and contact the project administrator.

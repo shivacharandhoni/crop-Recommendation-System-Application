@@ -7,6 +7,8 @@ Crop Recommendation System combines a crop-planning dashboard, crop-yield machin
 ## Features
 
 - Dashboard that ranks eight crops using soil, season, and climate details
+- Full-page, muted aerial farm video background with a static poster fallback for reduced-motion settings
+- Public dashboard browsing without sign-in; authenticated use of recommendations, disease scanning, chat, and farmer workspace tools
 - Random Forest yield estimates for the crop shortlist
 - Fertilizer starting guidance based on NPK and soil pH
 - Crop image disease scan through the included Supabase Edge Function
@@ -27,6 +29,7 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions 
 - `VITE_API_BASE_URL` = the API origin, for example `https://crop-recommendation-api.onrender.com` (no trailing slash)
 - `VITE_SUPABASE_URL` = the Supabase project URL, if using the chatbot, disease function, or cloud sync
 - `VITE_SUPABASE_PUBLISHABLE_KEY` = the Supabase publishable/anon key, if using those Supabase functions
+- `VITE_SITE_URL` = `https://crop.shivacharandhoni.tech` so verification and recovery emails return to your site
 
 Then run the **Deploy Crop Recommendation System** workflow again (or push a commit to `main`). The API origin must be the one shown by the deployed Render service. The Render blueprint allows browser API requests only from `https://crop.shivacharandhoni.tech`; update `CORS_ALLOWED_ORIGINS` in `render.yaml` if the public frontend domain changes. Keep provider secrets such as model keys inside Supabase Edge Function secrets; never add service-role or model-provider keys to GitHub Actions variables prefixed with `VITE_`.
 
@@ -57,11 +60,11 @@ Recommendations are decision support, not a guarantee of actual yield. Check res
 - The nearby-services directory is an editable, local list. The user must enter a provider and the source/verification date. The app does not search for, verify, or invent nearby providers. Phone links and OpenStreetMap search directions are offered only from user-supplied entries.
 - Cost comparison uses costs, currency, area, selling price, and model yield estimates entered/selected by the farmer. Results are rough arithmetic and do not account for every tax, loan, loss, transport cost, or market change; they are not a promise of profit.
 - Recommendation cards separate heuristic crop-fit factors from the Random Forest yield estimate. Suitability factors are pH, nitrogen, temperature, rainfall, and season; phosphorus, potassium, humidity, and soil type are not inputs to that rule score. The yield model uses its configured feature pipeline. The bundled training data is generated/synthetic, so its estimates are not validated real-world predictions.
-- Dark mode follows the device preference until a farmer chooses a theme; the choice is stored in local browser storage.
+- Light mode is the default. A farmer can switch light/dark from the dashboard or sign-in screen; an explicit choice is stored in browser preferences when preference storage is allowed.
 
 ## Supabase account, privacy, chat, and disease configuration
 
-The included Supabase values are a project URL and publishable browser key, not a secret API key. Never place a service-role key in a `VITE_` variable or in the frontend image. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from your Supabase project. The Compose build forwards only those publishable settings to the web build.
+The included Supabase values are a project URL and publishable browser key, not a secret API key. Never place a service-role key in a `VITE_` variable or in the frontend image. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from your Supabase project. Set public `VITE_SITE_URL` to the canonical deployed origin so confirmation/recovery emails return to your domain. The Compose build forwards these public settings to the web build.
 
 To enable sign-in and account-backed sync, apply all migrations in `supabase/migrations` to the same project (`npx supabase db push` after linking the CLI, or run them in order in Supabase SQL Editor). In **Authentication → URL Configuration**, set the Site URL and add redirect URLs for each real deployment, such as `http://localhost:8080/**` and `https://your-domain.example/**`. Enable email/password sign-in and email confirmation in **Authentication → Sign In / Providers**. Users must verify email before private farm data sync is available. There is no anonymous sync in this mode.
 
@@ -72,6 +75,8 @@ For GitHub Pages, add `VITE_TURNSTILE_SITE_KEY` under **Settings → Secrets and
 Optional bot verification uses Cloudflare Turnstile. Leave `VITE_TURNSTILE_SITE_KEY` blank to keep it off. To enable it, configure Turnstile in Supabase Authentication's CAPTCHA settings and set its matching public site key in `.env`. The secret key belongs only in Supabase's CAPTCHA configuration, never in Vite variables. If CAPTCHA is enabled in Supabase, configure this site key too so sign-up, sign-in and recovery can submit a token.
 
 Gemini remains server-side in the `GEMINI_API_KEY` Supabase Edge Function secret. The frontend only needs the Supabase project URL and publishable key. Deploy the chat and disease functions separately when their code changes. Restart/rebuild the frontend after changing `.env`. Without Supabase configuration, protected dashboard tools, accounts, chat, and disease analysis are unavailable; the sign-in screen states that setup is required.
+
+Signup includes accessible show/hide controls, live password requirement feedback, confirmation matching, and a lightweight reduced-motion-aware crop illustration. The UI asks for 12+ characters, lowercase, uppercase, a digit, and a symbol; configure the matching server-side password policy in Supabase Authentication settings. The UI alone is not the security boundary. Branded HTML auth templates (plus plain-text reference copies) are in `supabase/templates/`. Copy them into the hosted project's Authentication → Email Templates and configure verified custom SMTP, sender identity, DNS records, and redirect URLs as described in [RUNNING.md](RUNNING.md). Repository templates do not change the hosted sender by themselves, and no SMTP secrets belong in this repository.
 
 The chat and disease-analysis functions are separate integrations. Their function secrets must remain in Supabase Function Secrets, not frontend `.env` variables. Existing conversations created before the ownership migration may have no `user_id`; these legacy rows are not exposed to the new verified-owner interface and should be reviewed/deleted by the project owner if needed.
 
