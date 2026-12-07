@@ -105,7 +105,7 @@ export default function Dashboard() {
       </video>
       <div className="dashboard-video-overlay fixed inset-0 z-[1] pointer-events-none" aria-hidden="true" />
       <div className="relative z-10 mx-auto flex min-h-screen max-w-[1500px]">
-        <aside className="hidden w-64 shrink-0 flex-col border-r border-white/60 bg-white/78 px-5 py-6 backdrop-blur-md lg:flex">
+        <aside className="dashboard-sidebar hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-[#f7f8f3] px-5 py-6 lg:flex">
           <Link to="/" className="mb-10 flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-700 text-white"><Sprout className="h-6 w-6" /></span>
             <span><span className="block font-extrabold tracking-tight">Crop Recommendation</span><span className="text-xs text-stone-500">Agricultural decision support</span></span>
