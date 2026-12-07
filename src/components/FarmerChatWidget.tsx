@@ -2,6 +2,7 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useS
 import { Bot, Check, CircleHelp, Languages, MessageCircle, Mic, MicOff, Pause, Pencil, Play, Plus, Send, Square, Trash2, Volume2, X } from "lucide-react";
 import { useAIChat } from "@/hooks/useAIChat";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
+import { supabase } from "@/integrations/supabase/client";
 import { useFarmerSettings } from "@/hooks/useFarmerSettings";
 import { useAuth } from "@/contexts/AuthContext";
 import { createConversation, deleteConversation, deleteMyConversations, listMyConversations, loadConversationMessages, renameConversation, saveChatMessage, type ChatConversation } from "@/lib/chatHistory";
@@ -82,6 +83,8 @@ export default function FarmerChatWidget() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [speechPaused, setSpeechPaused] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const replyTextRef = useRef("");
   const { sendMessage, isLoading } = useAIChat();
@@ -129,6 +132,10 @@ export default function FarmerChatWidget() {
     update(); window.speechSynthesis.addEventListener("voiceschanged", update);
     return () => window.speechSynthesis.removeEventListener("voiceschanged", update);
   }, []);
+  useEffect(() => () => {
+    audioRef.current?.pause();
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+  }, []);
   useEffect(() => {
     if (transcript) setDraft((current) => current === transcript ? current : transcript);
   }, [transcript]);
@@ -136,15 +143,54 @@ export default function FarmerChatWidget() {
     if (speechError) setVoiceStatus(speechError === "language-not-supported" ? copy.unsupportedMic : `${copy.micError} (${speechError})`);
   }, [speechError, language]);
 
-  const speak = useCallback((text: string, messageId: string) => {
-    if (!("speechSynthesis" in window)) { setVoiceStatus(copy.noVoice); return; }
-    const matching = window.speechSynthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith(`${language}-`) || voice.lang.toLowerCase() === language);
-    if (!matching.length) { setVoiceStatus(copy.noVoice); return; }
-    window.speechSynthesis.cancel();
+  const speak = useCallback(async (text: string, messageId: string) => {
+    window.speechSynthesis?.cancel();
+    audioRef.current?.pause();
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioRef.current = null;
+    audioUrlRef.current = null;
     setSpeechPaused(false);
+    setSpeakingId(null);
+
+    // Some phones label an English voice as Telugu. For non-English playback,
+    // use the selected language on the server and never silently fall back to English.
+    if (language !== "en") {
+      setVoiceStatus("");
+      try {
+        const { data, error } = await supabase.functions.invoke("text-to-speech", {
+          body: { text: text.slice(0, 1000), language },
+        });
+        if (error || !(data instanceof Blob) || !data.type.startsWith("audio/")) {
+          setVoiceStatus(copy.noVoice);
+          return;
+        }
+        const audioUrl = URL.createObjectURL(data);
+        const audio = new Audio(audioUrl);
+        audioRef.current = audio;
+        audioUrlRef.current = audioUrl;
+        audio.onplay = () => { setSpeakingId(messageId); setVoiceStatus(""); };
+        audio.onended = () => {
+          setSpeakingId(null); setSpeechPaused(false);
+          URL.revokeObjectURL(audioUrl); audioUrlRef.current = null;
+        };
+        audio.onerror = () => {
+          setSpeakingId(null); setVoiceStatus(copy.noVoice);
+          URL.revokeObjectURL(audioUrl); audioUrlRef.current = null;
+        };
+        await audio.play();
+      } catch {
+        setSpeakingId(null);
+        setVoiceStatus(copy.noVoice);
+      }
+      return;
+    }
+
+    if (!("speechSynthesis" in window)) { setVoiceStatus(copy.noVoice); return; }
+    const matching = window.speechSynthesis.getVoices().filter((voice) => voice.lang.toLowerCase().split("-")[0] === language);
+    if (!matching.length) { setVoiceStatus(copy.noVoice); return; }
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = activeLanguage.locale;
-    utterance.voice = matching.find((voice) => voice.default) ?? matching[0];
+    utterance.voice = matching.find((voice) => voice.lang.toLowerCase() === activeLanguage.locale.toLowerCase()) ?? matching[0];
+    utterance.lang = utterance.voice.lang;
     utterance.rate = 0.92;
     utterance.onstart = () => { setSpeakingId(messageId); setVoiceStatus(""); };
     utterance.onend = () => { setSpeakingId(null); setSpeechPaused(false); };
@@ -246,7 +292,7 @@ export default function FarmerChatWidget() {
   const handleInputKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
   };
-  const startNewChat = () => { window.speechSynthesis?.cancel(); setSpeakingId(null); setSpeechPaused(false); setActiveConversationId(null); setMessages([]); setDraft(""); setError(null); setVoiceStatus(""); setHistoryOpen(false); };
+  const startNewChat = () => { window.speechSynthesis?.cancel(); audioRef.current?.pause(); if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current); audioRef.current = null; audioUrlRef.current = null; setSpeakingId(null); setSpeechPaused(false); setActiveConversationId(null); setMessages([]); setDraft(""); setError(null); setVoiceStatus(""); setHistoryOpen(false); };
   const selectConversation = async (conversationId: string) => {
     setHistoryLoading(true); setError(null);
     try {
@@ -275,10 +321,15 @@ export default function FarmerChatWidget() {
     catch { setError(actions.historyError); }
   };
   const toggleSpeech = (message: ChatMessage) => {
-    if (speakingId === message.id) { window.speechSynthesis.cancel(); setSpeakingId(null); setSpeechPaused(false); }
-    else speak(message.content, message.id);
+    if (speakingId === message.id) { window.speechSynthesis?.cancel(); audioRef.current?.pause(); setSpeakingId(null); setSpeechPaused(false); }
+    else void speak(message.content, message.id);
   };
   const togglePauseSpeech = () => {
+    if (audioRef.current) {
+      if (audioRef.current.paused) { void audioRef.current.play(); setSpeechPaused(false); }
+      else { audioRef.current.pause(); setSpeechPaused(true); }
+      return;
+    }
     if (!("speechSynthesis" in window)) return;
     if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); setSpeechPaused(false); }
     else { window.speechSynthesis.pause(); setSpeechPaused(true); }
@@ -310,7 +361,7 @@ export default function FarmerChatWidget() {
             </select>
             <label className="flex min-h-11 max-w-[125px] items-center gap-2 text-xs leading-4 text-slate-700"><input type="checkbox" checked={autoSpeak} onChange={(event) => setAutoSpeak(event.target.checked)} />{copy.auto}</label>
           </div>
-          <div className="border-b border-slate-200 bg-white px-3 py-1 text-[11px] leading-4 text-slate-600" role="status">{matchingVoices.length ? actions.outputReady : actions.outputUnavailable} {actions.inputVaries}</div>
+          {language === "en" && <div className="border-b border-slate-200 bg-white px-3 py-1 text-[11px] leading-4 text-slate-600" role="status">{matchingVoices.length ? actions.outputReady : actions.outputUnavailable} {actions.inputVaries}</div>}
           <div className={`flex items-center gap-2 px-3 py-2 text-xs ${online ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950"}`} role="status">
             <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-600" : "bg-amber-600"}`} />{online ? copy.online : copy.offline} · {actions.savedInAccount}
           </div>
