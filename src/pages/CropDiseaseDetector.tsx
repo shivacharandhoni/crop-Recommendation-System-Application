@@ -13,6 +13,7 @@ export default function CropDiseaseDetector() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<string | null>(null);
+  const [cropName, setCropName] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -57,17 +58,23 @@ export default function CropDiseaseDetector() {
 
       if (data?.analysis) {
         setAnalysis(data.analysis);
+        // Release the in-memory preview as soon as inference returns; raw images are not persisted by this app.
+        setImagePreview(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        if (cameraInputRef.current) cameraInputRef.current.value = "";
       } else if (data?.error) {
         throw new Error(data.error);
       }
     } catch (error) {
-      console.error("Analysis error:", error);
       toast({
         variant: "destructive",
         title: "Analysis failed",
-        description: error instanceof Error ? error.message : "Could not analyze the image. Please try again.",
+        description: "Could not analyze the image. Check your connection and sign-in, then try again.",
       });
     } finally {
+      setImagePreview(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (cameraInputRef.current) cameraInputRef.current.value = "";
       setIsAnalyzing(false);
     }
   };
@@ -105,6 +112,7 @@ export default function CropDiseaseDetector() {
 
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
         <p className="text-xs text-muted-foreground">{tr("languageLimit")}</p>
+        <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-950">{tr("diseaseImagePrivacy")}</p>
         {/* Upload Card */}
         <Card className="border-border shadow-card">
           <CardHeader className="pb-3">
@@ -119,6 +127,7 @@ export default function CropDiseaseDetector() {
           <CardContent className="space-y-4">
             {!imagePreview ? (
               <div className="space-y-3">
+                <label className="block text-sm font-medium">{tr("diseaseCropName")}<input value={cropName} onChange={(event) => setCropName(event.target.value)} maxLength={80} placeholder={tr("diseaseCropPlaceholder")} className="mt-1 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-base" /></label>
                 {/* Camera Button */}
                 <Button
                   variant="outline"
@@ -209,9 +218,11 @@ export default function CropDiseaseDetector() {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">{tr("diseaseInterpretationCaveat")}</p>
               <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap leading-relaxed">
                 {analysis}
               </div>
+              <Button className="mt-5 min-h-11 bg-emerald-800" onClick={() => window.dispatchEvent(new CustomEvent("crop:open-assistant", { detail: { analysis, cropName: cropName.trim(), language: settings.language } }))}>{tr("diseaseAskAssistant")}</Button>
             </CardContent>
           </Card>
         )}

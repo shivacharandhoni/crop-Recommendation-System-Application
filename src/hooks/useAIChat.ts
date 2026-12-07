@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 type Message = { role: "user" | "assistant"; content: string };
 
@@ -28,16 +29,20 @@ export function useAIChat() {
       try {
         if (!navigator.onLine) throw new Error("offline");
         if (!CHAT_URL || !SUPABASE_KEY) throw new Error("not-configured");
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !session?.user.email_confirmed_at || session.user.is_anonymous) throw new Error("session-expired");
         const resp = await fetch(CHAT_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${SUPABASE_KEY}`,
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${session.access_token}`,
           },
           body: JSON.stringify({ messages, language }),
         });
 
         if (!resp.ok || !resp.body) {
+          if (resp.status === 401) throw new Error("session-expired");
           if (resp.status === 429) {
             throw new Error("Too many requests. Please wait a moment and try again.");
           }

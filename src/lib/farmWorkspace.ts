@@ -54,8 +54,21 @@ interface WorkspaceDb extends DBSchema {
 
 const DB_NAME = "crop-recommendation-farm-data";
 let dbPromise: Promise<IDBPDatabase<WorkspaceDb>> | null = null;
-function getDb() {
-  if (!dbPromise) dbPromise = openDB<WorkspaceDb>(DB_NAME, 1, {
+let activeDbName: string | null = null;
+async function getDb(expectedUserId?: string) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const user = data.session?.user;
+  if (!user || !user.email_confirmed_at || user.is_anonymous || (expectedUserId && user.id !== expectedUserId)) {
+    throw new Error("Sign in with a verified account to access saved farm data.");
+  }
+  const userDbName = `${DB_NAME}:${user.id}`;
+  if (activeDbName !== userDbName) {
+    if (dbPromise) void dbPromise.then((db) => db.close()).catch(() => undefined);
+    activeDbName = userDbName;
+    dbPromise = null;
+  }
+  if (!dbPromise) dbPromise = openDB<WorkspaceDb>(userDbName, 1, {
     upgrade(db) {
       const events = db.createObjectStore("events", { keyPath: "event_id" });
       events.createIndex("by-updated", "updated_at");
@@ -105,18 +118,18 @@ export async function appendWorkspaceEvent(kind: EntityKind, key: string, payloa
   return event;
 }
 export async function saveWeather(snapshot: WeatherSnapshot) { await (await getDb()).put("meta", snapshot, "weather"); }
-export async function clearLocalWorkspace() {
-  const db = await getDb(); await db.clear("events"); await db.delete("meta", "weather");
+export async function clearLocalWorkspace(userId?: string) {
+  const db = await getDb(userId); await db.clear("events"); await db.delete("meta", "weather");
 }
 
 export async function syncWorkspaceEvents(expectedUserId?: string) {
-  const db = await getDb();
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const user = sessionData.session?.user;
   if (!user || !user.email_confirmed_at || user.is_anonymous || (expectedUserId && user.id !== expectedUserId)) {
     throw new Error("A verified account is required for private cloud sync.");
   }
+  const db = await getDb(user.id);
   const pending = (await db.getAll("events")).filter((event) => event.pending);
   for (const event of pending) {
     const { error } = await supabase.from("farm_workspace_events").upsert({

@@ -25,11 +25,21 @@ export default function AccountPage() {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => { void loadWorkspace().then((workspace) => setProfile(workspace.profile)); }, []);
-  useEffect(() => { setDisplayName(String(auth.user?.user_metadata?.display_name ?? "")); }, [auth.user?.id]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadWorkspace().then((workspace) => { if (!cancelled) setProfile(workspace.profile); });
+    if (auth.user?.id) void supabase.from("profiles").select("display_name,country_code,preferred_language").eq("user_id", auth.user.id).maybeSingle().then(({ data }) => {
+      if (cancelled || !data) return;
+      setDisplayName(data.display_name || String(auth.user?.user_metadata?.display_name ?? ""));
+      if (COUNTRIES.some((country) => country.code === data.country_code)) settings.setCountry(data.country_code);
+      if (UI_LANGUAGES.some((language) => language.code === data.preferred_language)) settings.setLanguage(data.preferred_language as typeof settings.language);
+    });
+    return () => { cancelled = true; };
+  }, [auth.user?.id]);
+  useEffect(() => { if (auth.user?.id) setDisplayName(String(auth.user.user_metadata?.display_name ?? "")); }, [auth.user?.id]);
 
   const saveDetails = async () => {
-    if (!auth.user || !profile.state.trim() || !profile.district.trim() || !profile.soilType || !Number.isFinite(profile.area) || profile.area <= 0 || profile.area > 100000 || !Number.isFinite(profile.ph) || profile.ph < 0 || profile.ph > 14 || [profile.nitrogen, profile.phosphorus, profile.potassium].some((value) => !Number.isFinite(value) || value < 0 || value > 500)) {
+    if (!auth.user || !Number.isFinite(profile.area) || profile.area < 0 || profile.area > 100000 || !Number.isFinite(profile.ph) || profile.ph < 0 || profile.ph > 14 || [profile.nitrogen, profile.phosphorus, profile.potassium].some((value) => !Number.isFinite(value) || value < 0 || value > 500)) {
       setError(tr("accountValidation")); setFeedback(""); return;
     }
     setBusy(true); setError(""); setFeedback("");
@@ -37,6 +47,13 @@ export default function AccountPage() {
     try {
       const { error: nameError } = await supabase.auth.updateUser({ data: { display_name: displayName.trim() } });
       if (nameError) throw nameError;
+      const { error: profileError } = await supabase.from("profiles").upsert({
+        user_id: auth.user.id,
+        display_name: displayName.trim(),
+        country_code: settings.country,
+        preferred_language: settings.language,
+      });
+      if (profileError) throw profileError;
       await appendWorkspaceEvent("profile", "farm-profile", next);
       setProfile(next);
       if (syncEnabled) {
@@ -54,6 +71,7 @@ export default function AccountPage() {
 
   const requestDeletion = async () => {
     if (!auth.user) return;
+    if (!window.confirm(tr("confirmDeletionRequest"))) return;
     setBusy(true); setError(""); setFeedback("");
     const { error: requestError } = await supabase.from("account_deletion_requests").insert({ user_id: auth.user.id });
     setBusy(false);

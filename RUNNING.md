@@ -82,6 +82,22 @@ The chat and disease scan use the existing Supabase functions. Configure `VITE_S
 
 The crop/yield archive does not contain a local plant disease model. The first project includes the `supabase/functions/crop-disease-detect` Edge Function, and the disease scan uses that function. Deploy/configure it in the Supabase project referenced by your `.env` for image analysis to work.
 
+### Apply the account/chat security changes to the linked cloud project
+
+From the repository root, with the Supabase CLI logged in and linked to the right project:
+
+```powershell
+npx supabase db push --remote
+npx supabase functions deploy kisan-chat
+npx supabase functions deploy crop-disease-detect
+```
+
+If `db push` says it is targeting `127.0.0.1:54322`, stop and use `--remote` as above; that local target requires a local Supabase Docker stack. In Supabase Dashboard → Edge Functions → Secrets, set `GEMINI_API_KEY` to your Gemini key. Keep it there; never add it to `.env`, source files, Docker build arguments, or GitHub `VITE_` variables. The app expects a verified email account. Configure Supabase Auth email/password and email confirmation, then set Site URL plus redirect URLs for `http://localhost:8080/**` and the deployed domain.
+
+The crop image is transmitted to Gemini for inference and is not saved by this app. Gemini/provider processing follows Google's current service terms and retention settings. Only if the farmer chooses “Ask the assistant about this result” is the analysis text stored as a marked context message in that farmer's Supabase chat. A new chat does not include that context. The account deletion button sends a request for an administrator to process; it is not self-service immediate deletion. The app asks for confirmation and explains that Supabase/provider retention rules may still apply.
+
+Chat history requires a network connection and is loaded from the signed-in user's Supabase account; it is not currently cached for offline use. Farm workspace data uses a user-specific local database and may optionally sync through the existing Supabase event table. Browser voice input and speech playback vary by phone/browser; the app reports unavailable recognition/voices and keeps replies readable as text.
+
 ## About the predictions
 
 The crop shortlist combines the supplied project's agronomic suitability scoring with Random Forest yield estimates for each crop. The yield forecast is a model estimate in tons per hectare. Results depend on the quality of farm inputs and should be reviewed with local agricultural guidance.
@@ -89,7 +105,7 @@ The crop shortlist combines the supplied project's agronomic suitability scoring
 ## Supabase setup for accounts, chat, disease analysis, and farm sync
 
 1. Copy `.env.example` to `.env` in the project root and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the Supabase dashboard. These are browser-visible publishable values. Never use a Supabase service-role key in `.env`, Docker build args, or frontend code.
-2. Apply all SQL migrations in `supabase/migrations` to the project. With the Supabase CLI linked, run `npx supabase db push` from the repository root.
+2. Apply all SQL migrations in `supabase/migrations` to the linked cloud project with `npx supabase db push --remote` from the repository root. Without `--remote`, the CLI may target the local database at `127.0.0.1:54322` and fail if the local Supabase Docker stack is stopped.
 3. In Supabase Authentication, enable email/password sign-in and email verification. Set the Site URL and add `http://localhost:8080/**` plus your deployed domain as allowed redirect URLs. Farmers must verify email before private cloud sync or account pages are available.
 4. Restart `npm run dev`, or rebuild Docker with `docker compose up --build -d`, after changing `.env`.
 

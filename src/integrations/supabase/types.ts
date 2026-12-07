@@ -74,12 +74,19 @@ export type Database = {
         Update: { id?: string; user_id?: string; created_at?: string; status?: string }
         Relationships: []
       }
+      profiles: {
+        Row: { user_id: string; display_name: string; country_code: string; preferred_language: string; created_at: string; updated_at: string }
+        Insert: { user_id: string; display_name?: string; country_code?: string; preferred_language?: string; created_at?: string; updated_at?: string }
+        Update: { user_id?: string; display_name?: string; country_code?: string; preferred_language?: string; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
       messages: {
         Row: {
           content: string
           conversation_id: string
           created_at: string
           id: string
+          is_context: boolean
           is_voice: boolean | null
           role: string
         }
@@ -88,6 +95,7 @@ export type Database = {
           conversation_id: string
           created_at?: string
           id?: string
+          is_context?: boolean
           is_voice?: boolean | null
           role: string
         }
@@ -96,6 +104,7 @@ export type Database = {
           conversation_id?: string
           created_at?: string
           id?: string
+          is_context?: boolean
           is_voice?: boolean | null
           role?: string
         }
@@ -114,7 +123,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      consume_ai_request: { Args: { p_kind: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

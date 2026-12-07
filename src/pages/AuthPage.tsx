@@ -46,6 +46,14 @@ export default function AuthPage() {
   }, [auth.verified, screen, navigate, returnTo]);
 
   useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const code = new URLSearchParams(location.search).get("error_code") ?? hashParams.get("error_code");
+    if (code === "otp_expired" || code === "access_denied") {
+      setScreen("login"); setError(tr("authExpiredLink"));
+    }
+  }, [location.search]);
+
+  useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") { setScreen("reset"); setFeedback(""); setError(""); }
     });

@@ -1,7 +1,7 @@
 project_id = "qxhcguyezrmzgpufpoiw"
 
 [functions.kisan-chat]
-verify_jwt = false
+verify_jwt = true
 
 [functions.crop-disease-detect]
-verify_jwt = false
+verify_jwt = true

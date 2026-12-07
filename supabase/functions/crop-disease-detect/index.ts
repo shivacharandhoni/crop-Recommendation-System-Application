@@ -28,6 +28,25 @@ serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: corsHeaders });
 
   try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const publishableKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const accessToken = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!supabaseUrl || !publishableKey || !accessToken) {
+      return new Response(JSON.stringify({ error: "Sign in again to analyze a crop image." }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const authResponse = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}` } });
+    const user = authResponse.ok ? await authResponse.json() : null;
+    if (!user?.id || !user.email_confirmed_at || user.is_anonymous) {
+      return new Response(JSON.stringify({ error: "A verified account is required for image analysis." }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    const rateResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/consume_ai_request`, {
+      method: "POST", headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_kind: "disease" }),
+    });
+    if (!rateResponse.ok) {
+      return new Response(JSON.stringify({ error: rateResponse.status === 401 || rateResponse.status === 403 ? "Sign in again to analyze a crop image." : "Image analysis limit reached. Wait a minute and try again." }), { status: rateResponse.status === 401 || rateResponse.status === 403 ? 401 : 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "GEMINI_API_KEY is not configured in Supabase Edge Function Secrets." }), {

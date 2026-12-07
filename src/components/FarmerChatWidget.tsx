@@ -1,10 +1,12 @@
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bot, CircleHelp, Languages, MessageCircle, Mic, MicOff, Play, Send, Square, Trash2, Volume2, X } from "lucide-react";
+import { Bot, Check, CircleHelp, Languages, MessageCircle, Mic, MicOff, Pause, Pencil, Play, Plus, Send, Square, Trash2, Volume2, X } from "lucide-react";
 import { useAIChat } from "@/hooks/useAIChat";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import { useFarmerSettings } from "@/hooks/useFarmerSettings";
+import { useAuth } from "@/contexts/AuthContext";
+import { createConversation, deleteConversation, deleteMyConversations, listMyConversations, loadConversationMessages, renameConversation, saveChatMessage, type ChatConversation } from "@/lib/chatHistory";
 
-type ChatMessage = { id: string; role: "user" | "assistant"; content: string };
+type ChatMessage = { id: string; role: "user" | "assistant"; content: string; is_context?: boolean; is_voice?: boolean };
 type ChatLanguage = { code: string; locale: string; native: string; label: string };
 
 const CHAT_LANGUAGES: ChatLanguage[] = [
@@ -50,22 +52,32 @@ const CHAT_COPY_EXTRA: Record<string, Record<string, string>> = {
   es: { assistant: "Asistente agrícola", ask: "Pregunta sobre cultivos, suelo, enfermedades o el tiempo.", placeholder: "Escribe o di tu pregunta…", send: "Enviar", open: "Abrir asistente", close: "Cerrar asistente", mic: "Empezar a hablar", stopMic: "Dejar de escuchar", play: "Escuchar respuesta", stop: "Detener voz", auto: "Leer respuestas automáticamente", unsupportedMic: "La entrada de voz no está disponible en este navegador. Puedes escribir.", micError: "El micrófono o el reconocimiento de voz no están disponibles.", noVoice: "No hay una voz instalada para este idioma; la respuesta sigue disponible en texto.", needInternet: "El asistente de IA necesita conexión a Internet.", online: "Asistente en línea", offline: "Sin conexión · solo chat guardado", clear: "Borrar chat guardado", clearConfirm: "¿Borrar el chat de este dispositivo?", language: "Idioma del chat y la voz", listening: "Escuchando… habla", saved: "El chat reciente se guarda en este dispositivo." },
 };
 
-const HISTORY_KEY = "crop-assistant-local-history-v1";
+const CHAT_ACTIONS: Record<string, Record<string, string>> = {
+  en: { newChat: "New chat", history: "Saved chats", rename: "Rename chat", save: "Save", cancel: "Cancel", deleteChat: "Delete chat", deleteAll: "Delete all chat history", confirmDeleteChat: "Delete this saved chat and its messages?", confirmDeleteAll: "Delete all your saved chats and messages? This cannot be undone.", contextLabel: "AI image analysis context · not a confirmed diagnosis", newUnstored: "New conversation · not saved until you send a message", savedInAccount: "Saved in your verified account", saveError: "This message could not be saved securely. Try again.", historyError: "Saved chat history is unavailable right now.", explainShort: "Explain this result simply and briefly.", summary: "Summarize the analysis in a few short points.", nextSteps: "What should I do next?", inputVaries: "Microphone recognition depends on browser language support; if it fails, type your question.", outputReady: "A matching voice is available on this device.", outputUnavailable: "No matching voice is installed. Read the answer or choose a supported language." },
+  hi: { newChat: "नई बातचीत", history: "सहेजी चैट", rename: "चैट का नाम बदलें", save: "सहेजें", cancel: "रद्द करें", deleteChat: "चैट हटाएँ", deleteAll: "सभी चैट हटाएँ", confirmDeleteChat: "यह सहेजी चैट और संदेश हटाएँ?", confirmDeleteAll: "आपकी सभी सहेजी चैट हटेंगी। यह वापस नहीं हो सकता।", contextLabel: "AI तस्वीर विश्लेषण · पक्की जाँच नहीं", newUnstored: "नई बातचीत · संदेश भेजने तक सहेजी नहीं जाएगी", savedInAccount: "आपके सत्यापित खाते में सहेजी गई", saveError: "संदेश सुरक्षित रूप से सहेजा नहीं जा सका। फिर कोशिश करें।", historyError: "सहेजी चैट अभी उपलब्ध नहीं है।", explainShort: "इस नतीजे को आसान और कम शब्दों में समझाएँ।", summary: "विश्लेषण का छोटा सार दें।", nextSteps: "अब मुझे क्या करना चाहिए?", inputVaries: "माइक की भाषा सुविधा ब्राउज़र पर निर्भर है। न चले तो सवाल लिखें।", outputReady: "इस डिवाइस पर मिलती हुई आवाज़ उपलब्ध है।", outputUnavailable: "इस भाषा की आवाज़ नहीं है। जवाब पढ़ें या दूसरी भाषा चुनें।" },
+  te: { newChat: "కొత్త చాట్", history: "సేవ్ చేసిన చాట్‌లు", rename: "చాట్ పేరు మార్చండి", save: "సేవ్", cancel: "రద్దు", deleteChat: "చాట్ తొలగించండి", deleteAll: "అన్ని చాట్‌లను తొలగించండి", confirmDeleteChat: "ఈ సేవ్ చేసిన చాట్ మరియు సందేశాలను తొలగించాలా?", confirmDeleteAll: "మీ సేవ్ చేసిన అన్ని చాట్‌లు తొలగిపోతాయి. తిరిగి పొందలేరు.", contextLabel: "AI చిత్ర విశ్లేషణ · నిర్ధారిత నిర్ధారణ కాదు", newUnstored: "కొత్త సంభాషణ · సందేశం పంపేవరకు సేవ్ కాదు", savedInAccount: "మీ ధృవీకరించిన ఖాతాలో సేవ్ అయింది", saveError: "ఈ సందేశాన్ని సురక్షితంగా సేవ్ చేయలేకపోయాం. మళ్లీ ప్రయత్నించండి.", historyError: "సేవ్ చేసిన చాట్‌లు ప్రస్తుతం అందుబాటులో లేవు.", explainShort: "ఈ ఫలితాన్ని సులభంగా, క్లుప్తంగా వివరించండి.", summary: "విశ్లేషణను కొన్ని చిన్న అంశాల్లో చెప్పండి.", nextSteps: "నేను ఇప్పుడు ఏమి చేయాలి?", inputVaries: "మైక్ గుర్తింపు బ్రౌజర్ భాషా మద్దతుపై ఆధారపడి ఉంటుంది; పని చేయకపోతే టైప్ చేయండి.", outputReady: "ఈ పరికరంలో సరిపడే వాయిస్ ఉంది.", outputUnavailable: "ఈ భాషకు వాయిస్ లేదు. సమాధానం చదవండి లేదా మద్దతున్న భాష ఎంచుకోండి." },
+  hr: { newChat: "Novi razgovor", history: "Spremljeni razgovori", rename: "Preimenuj razgovor", save: "Spremi", cancel: "Odustani", deleteChat: "Izbriši razgovor", deleteAll: "Izbriši sve razgovore", confirmDeleteChat: "Izbrisati ovaj razgovor i poruke?", confirmDeleteAll: "Izbrisati sve spremljene razgovore? Radnja se ne može poništiti.", contextLabel: "AI analiza slike · nije potvrđena dijagnoza", newUnstored: "Novi razgovor · nije spremljen dok ne pošaljete poruku", savedInAccount: "Spremljeno na vašem potvrđenom računu", saveError: "Poruku nije moguće sigurno spremiti.", historyError: "Spremljeni razgovori trenutačno nisu dostupni.", explainShort: "Objasni rezultat jednostavno i ukratko.", summary: "Sažmi analizu u nekoliko kratkih točaka.", nextSteps: "Što trebam učiniti sljedeće?", inputVaries: "Prepoznavanje govora ovisi o podršci preglednika; ako ne radi, upišite pitanje.", outputReady: "Na ovom je uređaju dostupan odgovarajući glas.", outputUnavailable: "Glas za ovaj jezik nije instaliran. Pročitajte odgovor ili odaberite drugi jezik." },
+  fr: { newChat: "Nouvelle discussion", history: "Discussions enregistrées", rename: "Renommer", save: "Enregistrer", cancel: "Annuler", deleteChat: "Supprimer", deleteAll: "Tout supprimer", confirmDeleteChat: "Supprimer cette discussion et ses messages ?", confirmDeleteAll: "Supprimer toutes vos discussions enregistrées ? Cette action est irréversible.", contextLabel: "Analyse d’image IA · diagnostic non confirmé", newUnstored: "Nouvelle discussion · enregistrée après l’envoi d’un message", savedInAccount: "Enregistrée dans votre compte vérifié", saveError: "Impossible d’enregistrer ce message en toute sécurité.", historyError: "Historique indisponible pour le moment.", explainShort: "Expliquez simplement et brièvement ce résultat.", summary: "Résumez l’analyse en quelques points.", nextSteps: "Que dois-je faire ensuite ?", inputVaries: "La reconnaissance vocale dépend du navigateur ; si elle échoue, écrivez votre question.", outputReady: "Une voix correspondante est disponible sur cet appareil.", outputUnavailable: "Aucune voix installée pour cette langue. Lisez le texte ou choisissez une autre langue." },
+  de: { newChat: "Neuer Chat", history: "Gespeicherte Chats", rename: "Chat umbenennen", save: "Speichern", cancel: "Abbrechen", deleteChat: "Chat löschen", deleteAll: "Alle Chats löschen", confirmDeleteChat: "Diesen Chat und seine Nachrichten löschen?", confirmDeleteAll: "Alle gespeicherten Chats löschen? Das kann nicht rückgängig gemacht werden.", contextLabel: "KI-Bildanalyse · keine bestätigte Diagnose", newUnstored: "Neuer Chat · wird erst nach dem Senden gespeichert", savedInAccount: "In Ihrem bestätigten Konto gespeichert", saveError: "Nachricht konnte nicht sicher gespeichert werden.", historyError: "Gespeicherte Chats sind derzeit nicht verfügbar.", explainShort: "Erklären Sie das Ergebnis kurz und einfach.", summary: "Fassen Sie die Analyse in wenigen Punkten zusammen.", nextSteps: "Was sollte ich als Nächstes tun?", inputVaries: "Spracherkennung hängt vom Browser ab. Falls sie nicht funktioniert, tippen Sie Ihre Frage.", outputReady: "Eine passende Stimme ist auf diesem Gerät verfügbar.", outputUnavailable: "Keine Stimme für diese Sprache installiert. Lesen Sie die Antwort oder wählen Sie eine andere Sprache." },
+  it: { newChat: "Nuova chat", history: "Chat salvate", rename: "Rinomina", save: "Salva", cancel: "Annulla", deleteChat: "Elimina chat", deleteAll: "Elimina tutte le chat", confirmDeleteChat: "Eliminare questa chat e i messaggi?", confirmDeleteAll: "Eliminare tutte le chat salvate? Non si può annullare.", contextLabel: "Analisi immagine IA · diagnosi non confermata", newUnstored: "Nuova chat · si salva dopo l’invio del messaggio", savedInAccount: "Salvata nel tuo account verificato", saveError: "Impossibile salvare il messaggio in modo sicuro.", historyError: "Cronologia non disponibile al momento.", explainShort: "Spiega questo risultato in modo semplice e breve.", summary: "Riassumi l’analisi in pochi punti.", nextSteps: "Cosa dovrei fare adesso?", inputVaries: "Il riconoscimento vocale dipende dal browser; se non funziona, scrivi la domanda.", outputReady: "Una voce adatta è disponibile su questo dispositivo.", outputUnavailable: "Nessuna voce installata per questa lingua. Leggi il testo o scegli un’altra lingua." },
+  es: { newChat: "Nuevo chat", history: "Chats guardados", rename: "Cambiar nombre", save: "Guardar", cancel: "Cancelar", deleteChat: "Eliminar chat", deleteAll: "Eliminar todos los chats", confirmDeleteChat: "¿Eliminar este chat y sus mensajes?", confirmDeleteAll: "¿Eliminar todos tus chats guardados? No se puede deshacer.", contextLabel: "Análisis de imagen con IA · diagnóstico no confirmado", newUnstored: "Nuevo chat · se guarda al enviar un mensaje", savedInAccount: "Guardado en tu cuenta verificada", saveError: "No se pudo guardar el mensaje de forma segura.", historyError: "El historial no está disponible ahora.", explainShort: "Explica este resultado de forma sencilla y breve.", summary: "Resume el análisis en unos pocos puntos.", nextSteps: "¿Qué debería hacer ahora?", inputVaries: "El reconocimiento de voz depende del navegador; si falla, escribe tu pregunta.", outputReady: "Hay una voz adecuada en este dispositivo.", outputUnavailable: "No hay una voz instalada para este idioma. Lee el texto o elige otro idioma." },
+};
+
 const LANGUAGE_KEY = "crop-assistant-language-v1";
 const AUTO_SPEAK_KEY = "crop-assistant-auto-speak-v1";
 
-function savedMessages(): ChatMessage[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed.filter((item) => item && (item.role === "assistant" || item.role === "user") && typeof item.content === "string").slice(-60) : [];
-  } catch { return []; }
-}
-
 export default function FarmerChatWidget() {
   const appSettings = useFarmerSettings();
+  const auth = useAuth();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>(savedMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [voiceStatus, setVoiceStatus] = useState("");
   const [online, setOnline] = useState(navigator.onLine);
@@ -77,12 +89,14 @@ export default function FarmerChatWidget() {
   const [autoSpeak, setAutoSpeak] = useState(localStorage.getItem(AUTO_SPEAK_KEY) === "true");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [speechPaused, setSpeechPaused] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const replyTextRef = useRef("");
   const { sendMessage, isLoading } = useAIChat();
   const { startListening, stopListening, transcript, interimTranscript, isListening, isSupported, error: speechError, setLanguage: setRecognitionLanguage } = useSpeechRecognition();
   const activeLanguage = CHAT_LANGUAGES.find((item) => item.code === language) ?? CHAT_LANGUAGES[0];
   const copy = CHAT_COPY[language] ?? CHAT_COPY_EXTRA[language] ?? CHAT_COPY.en;
+  const actions = CHAT_ACTIONS[language] ?? CHAT_ACTIONS.en;
   const matchingVoices = useMemo(() => voices.filter((voice) => voice.lang.toLowerCase().startsWith(`${language}-`) || voice.lang.toLowerCase() === language), [voices, language]);
 
   useEffect(() => {
@@ -93,13 +107,25 @@ export default function FarmerChatWidget() {
   useEffect(() => {
     if (CHAT_LANGUAGES.some((item) => item.code === appSettings.language)) setLanguage(appSettings.language);
   }, [appSettings.language]);
-  useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(messages.slice(-60))); }, [messages]);
   useEffect(() => { localStorage.setItem(AUTO_SPEAK_KEY, String(autoSpeak)); }, [autoSpeak]);
   useEffect(() => {
-    const openAssistant = () => setOpen(true);
+    if (!auth.user?.id || !auth.verified) return;
+    let cancelled = false;
+    setMessages([]); setConversations([]); setActiveConversationId(null); setHistoryLoading(true);
+    void listMyConversations(auth.user.id).then((items) => { if (!cancelled) setConversations(items); })
+      .catch(() => { if (!cancelled) setError(actions.historyError); })
+      .finally(() => { if (!cancelled) setHistoryLoading(false); });
+    return () => { cancelled = true; };
+  }, [auth.user?.id, auth.verified]);
+  useEffect(() => {
+    const openAssistant = (event: Event) => {
+      setOpen(true);
+      const detail = (event as CustomEvent<{ analysis?: string; cropName?: string; language?: string }>).detail;
+      if (detail?.analysis) void startDiseaseConversation(detail);
+    };
     window.addEventListener("crop:open-assistant", openAssistant);
     return () => window.removeEventListener("crop:open-assistant", openAssistant);
-  }, []);
+  }, [auth.user?.id, auth.verified, language]);
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
     window.addEventListener("online", sync); window.addEventListener("offline", sync);
@@ -115,7 +141,7 @@ export default function FarmerChatWidget() {
     if (transcript) setDraft((current) => current === transcript ? current : transcript);
   }, [transcript]);
   useEffect(() => {
-    if (speechError) setVoiceStatus(`${copy.micError} (${speechError})`);
+    if (speechError) setVoiceStatus(speechError === "language-not-supported" ? copy.unsupportedMic : `${copy.micError} (${speechError})`);
   }, [speechError, language]);
 
   const speak = useCallback((text: string, messageId: string) => {
@@ -123,46 +149,98 @@ export default function FarmerChatWidget() {
     const matching = window.speechSynthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith(`${language}-`) || voice.lang.toLowerCase() === language);
     if (!matching.length) { setVoiceStatus(copy.noVoice); return; }
     window.speechSynthesis.cancel();
+    setSpeechPaused(false);
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = activeLanguage.locale;
     utterance.voice = matching.find((voice) => voice.default) ?? matching[0];
     utterance.rate = 0.92;
     utterance.onstart = () => { setSpeakingId(messageId); setVoiceStatus(""); };
-    utterance.onend = () => setSpeakingId(null);
-    utterance.onerror = () => { setSpeakingId(null); setVoiceStatus(copy.noVoice); };
+    utterance.onend = () => { setSpeakingId(null); setSpeechPaused(false); };
+    utterance.onerror = () => { setSpeakingId(null); setSpeechPaused(false); setVoiceStatus(copy.noVoice); };
     window.speechSynthesis.speak(utterance);
   }, [activeLanguage.locale, copy.noVoice, language]);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const content = draft.trim();
-    if (!content || isLoading) return;
-    if (!navigator.onLine) { setError(copy.needInternet); return; }
+  const refreshConversations = async () => {
+    if (!auth.user?.id) return;
+    setConversations(await listMyConversations(auth.user.id));
+  };
 
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content };
-    const assistantId = crypto.randomUUID();
-    const history = [...messages, userMessage];
-    setMessages([...history, { id: assistantId, role: "assistant", content: "" }]);
-    setDraft(""); setError(null); setVoiceStatus(""); replyTextRef.current = "";
-
+  const startDiseaseConversation = async (detail: { analysis?: string; cropName?: string; language?: string }) => {
+    if (!auth.user?.id || !auth.verified || !detail.analysis) { setError(copy.configError); return; }
     try {
-      await sendMessage({
-        messages: history.map(({ role, content: message }) => ({ role, content: message })),
-        language,
-        onDelta: (chunk) => {
-          replyTextRef.current += chunk;
-          setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content + chunk } : item));
-          requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; });
-        },
-        onDone: () => { if (autoSpeak && replyTextRef.current.trim()) speak(replyTextRef.current, assistantId); },
-      });
-    } catch (caught) {
-      setMessages((current) => current.filter((item) => item.id !== assistantId || item.content));
-      setDraft(content);
-      const reason = caught instanceof Error ? caught.message : "";
-      setError(reason === "offline" || /failed to fetch|network/i.test(reason) ? copy.needInternet : reason === "not-configured" ? (copy.configError ?? CHAT_COPY.en.configError) : (reason || copy.needInternet));
+      const selected = CHAT_LANGUAGES.some((item) => item.code === detail.language) ? detail.language! : language;
+      setLanguage(selected);
+      const title = detail.cropName?.trim() ? `Disease follow-up · ${detail.cropName.trim()}` : "Disease analysis follow-up";
+      const conversation = await createConversation(auth.user.id, title);
+      const contextText = `AI image analysis context${detail.cropName?.trim() ? ` for the farmer-provided crop name: ${detail.cropName.trim()}` : ""}. This is AI-generated guidance, not a confirmed diagnosis. The app does not store the uploaded image. It is sent to the configured image-analysis provider for inference; provider handling follows that provider's terms.\n\n${detail.analysis.slice(0, 9000)}`;
+      await saveChatMessage({ conversationId: conversation.id, role: "assistant", content: contextText, isContext: true });
+      setConversations((current) => [conversation, ...current.filter((item) => item.id !== conversation.id)]);
+      setActiveConversationId(conversation.id);
+      setMessages([{ id: crypto.randomUUID(), role: "assistant", content: contextText, is_context: true }]);
+      setDraft(""); setError(null); setHistoryOpen(false); setVoiceStatus("");
+    } catch {
+      setError(actions.historyError);
     }
   };
+
+  const submitQuestion = async (content: string) => {
+    const question = content.trim();
+    if (!question || isLoading) return;
+    if (!auth.user?.id || !auth.verified) { setError(copy.configError); return; }
+    if (!navigator.onLine) { setError(copy.needInternet); return; }
+
+    setError(null); setVoiceStatus(""); replyTextRef.current = "";
+    let conversationId = activeConversationId;
+    let nextConversation: ChatConversation | null = null;
+    try {
+      if (!conversationId) {
+        nextConversation = await createConversation(auth.user.id, question.slice(0, 72));
+        conversationId = nextConversation.id;
+        setConversations((current) => [nextConversation!, ...current]);
+        setActiveConversationId(conversationId);
+      }
+
+      await saveChatMessage({ conversationId, role: "user", content: question });
+      const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question };
+      const assistantId = crypto.randomUUID();
+      const history = [...messages, userMessage];
+      setMessages([...history, { id: assistantId, role: "assistant", content: "" }]);
+      setDraft("");
+
+      try {
+        await sendMessage({
+          messages: [
+            ...history.filter((item) => item.is_context).map((item) => ({ role: "user" as const, content: `Saved AI-generated crop image analysis context (not a confirmed diagnosis):\n${item.content}` })),
+            ...history.filter((item) => !item.is_context).slice(-23).map(({ role, content: message }) => ({ role, content: message })),
+          ], language,
+          onDelta: (chunk) => {
+            replyTextRef.current += chunk;
+            setMessages((current) => current.map((item) => item.id === assistantId ? { ...item, content: item.content + chunk } : item));
+            requestAnimationFrame(() => { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; });
+          },
+          onDone: () => {
+            const answer = replyTextRef.current.trim();
+            if (answer) {
+              void saveChatMessage({ conversationId: conversationId!, role: "assistant", content: answer })
+                .then(refreshConversations).catch(() => setError(actions.saveError));
+              if (autoSpeak) speak(answer, assistantId);
+            }
+          },
+        });
+      } catch (caught) {
+        setMessages((current) => current.filter((item) => item.id !== assistantId));
+        setDraft(question);
+        const reason = caught instanceof Error ? caught.message : "";
+        setError(reason === "offline" || /failed to fetch|network/i.test(reason) ? copy.needInternet : reason === "session-expired" ? "Your sign-in expired. Sign in again to continue." : reason === "not-configured" ? (copy.configError ?? CHAT_COPY.en.configError) : (reason || copy.needInternet));
+      }
+    } catch {
+      if (nextConversation) setConversations((current) => current.filter((item) => item.id !== nextConversation?.id));
+      setError(actions.saveError);
+      setDraft(question);
+    }
+  };
+
+  const submit = (event: FormEvent) => { event.preventDefault(); void submitQuestion(draft); };
 
   const toggleListening = () => {
     if (!isSupported) { setVoiceStatus(copy.unsupportedMic); return; }
@@ -172,14 +250,45 @@ export default function FarmerChatWidget() {
   const handleInputKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
   };
-  const clearHistory = () => {
-    if (!window.confirm(copy.clearConfirm)) return;
-    setMessages([]); setError(null); setVoiceStatus(""); localStorage.removeItem(HISTORY_KEY);
+  const startNewChat = () => { window.speechSynthesis?.cancel(); setSpeakingId(null); setSpeechPaused(false); setActiveConversationId(null); setMessages([]); setDraft(""); setError(null); setVoiceStatus(""); setHistoryOpen(false); };
+  const selectConversation = async (conversationId: string) => {
+    setHistoryLoading(true); setError(null);
+    try {
+      const saved = await loadConversationMessages(conversationId);
+      setMessages(saved.map((message) => ({ id: message.id, role: message.role as ChatMessage["role"], content: message.content, is_context: message.is_context, is_voice: message.is_voice ?? false })));
+      setActiveConversationId(conversationId); setHistoryOpen(false); setDraft("");
+    } catch { setError(actions.historyError); }
+    finally { setHistoryLoading(false); }
+  };
+  const saveRename = async () => {
+    if (!auth.user?.id || !renameId || !renameDraft.trim()) return;
+    try { await renameConversation(auth.user.id, renameId, renameDraft); await refreshConversations(); setRenameId(null); setRenameDraft(""); }
+    catch { setError(actions.historyError); }
+  };
+  const removeConversation = async (conversationId: string) => {
+    if (!auth.user?.id || !window.confirm(actions.confirmDeleteChat)) return;
+    try {
+      await deleteConversation(auth.user.id, conversationId);
+      setConversations((current) => current.filter((item) => item.id !== conversationId));
+      if (activeConversationId === conversationId) startNewChat();
+    } catch { setError(actions.historyError); }
+  };
+  const removeAllConversations = async () => {
+    if (!auth.user?.id || !window.confirm(actions.confirmDeleteAll)) return;
+    try { await deleteMyConversations(auth.user.id); setConversations([]); startNewChat(); }
+    catch { setError(actions.historyError); }
   };
   const toggleSpeech = (message: ChatMessage) => {
-    if (speakingId === message.id) { window.speechSynthesis.cancel(); setSpeakingId(null); }
+    if (speakingId === message.id) { window.speechSynthesis.cancel(); setSpeakingId(null); setSpeechPaused(false); }
     else speak(message.content, message.id);
   };
+  const togglePauseSpeech = () => {
+    if (!("speechSynthesis" in window)) return;
+    if (window.speechSynthesis.paused) { window.speechSynthesis.resume(); setSpeechPaused(false); }
+    else { window.speechSynthesis.pause(); setSpeechPaused(true); }
+  };
+
+  const sendQuickPrompt = (prompt: string) => { setDraft(prompt); void submitQuestion(prompt); };
 
   return (
     <div className="fixed bottom-5 right-4 z-50 font-sans sm:right-5">
@@ -191,7 +300,8 @@ export default function FarmerChatWidget() {
               <div className="min-w-0"><p className="truncate font-semibold">{copy.assistant}</p><p className="truncate text-xs text-emerald-100">{copy.ask}</p></div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" aria-label={copy.clear} title={copy.clear} onClick={clearHistory} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><Trash2 className="h-4 w-4" /></button>
+              <button type="button" aria-label={actions.newChat} title={actions.newChat} onClick={startNewChat} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><Plus className="h-4 w-4" /></button>
+              <button type="button" aria-label={actions.history} title={actions.history} onClick={() => setHistoryOpen((value) => !value)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><MessageCircle className="h-4 w-4" /></button>
               <button type="button" aria-label={copy.close} onClick={() => setOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"><X className="h-4 w-4" /></button>
             </div>
           </header>
@@ -204,18 +314,29 @@ export default function FarmerChatWidget() {
             </select>
             <label className="flex min-h-11 max-w-[125px] items-center gap-2 text-xs leading-4 text-slate-700"><input type="checkbox" checked={autoSpeak} onChange={(event) => setAutoSpeak(event.target.checked)} />{copy.auto}</label>
           </div>
+          <div className="border-b border-slate-200 bg-white px-3 py-1 text-[11px] leading-4 text-slate-600" role="status">{matchingVoices.length ? actions.outputReady : actions.outputUnavailable} {actions.inputVaries}</div>
           <div className={`flex items-center gap-2 px-3 py-2 text-xs ${online ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950"}`} role="status">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-600" : "bg-amber-600"}`} />{online ? copy.online : copy.offline} · {copy.saved}
+            <span className={`h-2 w-2 shrink-0 rounded-full ${online ? "bg-emerald-600" : "bg-amber-600"}`} />{online ? copy.online : copy.offline} · {actions.savedInAccount}
           </div>
 
+          {historyOpen && <div className="max-h-48 overflow-y-auto border-b bg-white p-2" aria-label={actions.history}>
+            <div className="mb-2 flex items-center justify-between gap-2"><strong className="text-sm">{actions.history}</strong><button type="button" onClick={() => void removeAllConversations()} className="min-h-10 rounded-lg px-2 text-xs text-red-800 underline">{actions.deleteAll}</button></div>
+            {historyLoading && <p className="p-2 text-xs">Loading saved chats…</p>}
+            {!historyLoading && conversations.length === 0 && <p className="p-2 text-xs text-slate-600">No saved chats yet.</p>}
+            {conversations.map((conversation) => <div key={conversation.id} className="flex items-center gap-1 border-t py-1">
+              {renameId === conversation.id ? <><input aria-label={actions.rename} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} className="min-h-10 min-w-0 flex-1 rounded border px-2 text-sm" maxLength={80}/><button type="button" aria-label={actions.save} onClick={() => void saveRename()} className="min-h-10 min-w-10 rounded text-emerald-800"><Check className="mx-auto h-4 w-4"/></button><button type="button" aria-label={actions.cancel} onClick={() => setRenameId(null)} className="min-h-10 min-w-10 rounded"><X className="mx-auto h-4 w-4"/></button></> : <><button type="button" onClick={() => void selectConversation(conversation.id)} className="min-h-10 min-w-0 flex-1 truncate rounded px-2 text-left text-sm hover:bg-emerald-50">{conversation.title}</button><button type="button" aria-label={actions.rename} onClick={() => { setRenameId(conversation.id); setRenameDraft(conversation.title); }} className="min-h-10 min-w-10 rounded text-slate-600"><Pencil className="mx-auto h-4 w-4"/></button><button type="button" aria-label={actions.deleteChat} onClick={() => void removeConversation(conversation.id)} className="min-h-10 min-w-10 rounded text-red-700"><Trash2 className="mx-auto h-4 w-4"/></button></>}
+            </div>)}
+          </div>}
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto bg-[#f7faf6] p-3 sm:p-4" aria-live="polite">
             {messages.length === 0 && <div className="rounded-2xl rounded-tl-md bg-white p-3 text-sm leading-6 text-slate-700 shadow-sm">{copy.ask}</div>}
             {messages.map((message) => (
               <div key={message.id} className={`max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "ml-auto rounded-tr-md bg-emerald-700 text-white" : "rounded-tl-md bg-white text-slate-700 shadow-sm"}`}>
+                {message.is_context && <p className="mb-1 text-xs font-semibold text-amber-800">{actions.contextLabel}</p>}
                 {message.content || (isLoading && message.role === "assistant" ? "…" : "")}
-                {message.role === "assistant" && message.content && <div className="mt-1 flex items-center gap-2 border-t border-slate-100 pt-1"><button type="button" onClick={() => toggleSpeech(message)} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50" aria-label={speakingId === message.id ? copy.stop : copy.play}>{speakingId === message.id ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}{speakingId === message.id ? copy.stop : copy.play}</button><Volume2 className="h-4 w-4 text-slate-400" /></div>}
+                {message.role === "assistant" && message.content && <div className="mt-1 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-1"><button type="button" onClick={() => toggleSpeech(message)} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50" aria-label={speakingId === message.id ? copy.stop : copy.play}>{speakingId === message.id ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}{speakingId === message.id ? copy.stop : copy.play}</button>{speakingId === message.id && <button type="button" onClick={togglePauseSpeech} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-50" aria-label={speechPaused ? "Resume speech" : "Pause speech"}>{speechPaused ? <Play className="h-3.5 w-3.5"/> : <Pause className="h-3.5 w-3.5"/>}{speechPaused ? "Resume" : "Pause"}</button>}<Volume2 className="h-4 w-4 text-slate-400" /></div>}
               </div>
             ))}
+            {messages.some((message) => message.is_context) && <div className="flex flex-wrap gap-2">{[actions.explainShort, actions.summary, actions.nextSteps].map((prompt) => <button key={prompt} type="button" disabled={isLoading} onClick={() => sendQuickPrompt(prompt)} className="min-h-10 rounded-full border border-emerald-200 bg-white px-3 text-xs font-medium text-emerald-900 hover:bg-emerald-50">{prompt}</button>)}<button type="button" onClick={startNewChat} className="min-h-10 rounded-full border px-3 text-xs">{actions.newChat}</button></div>}
             {isListening && <p className="rounded-xl bg-white p-2 text-sm text-emerald-900" role="status">{copy.listening}{interimTranscript ? ` ${interimTranscript}` : ""}</p>}
             {error && <p role="alert" className="rounded-xl bg-red-50 p-2 text-sm text-red-800">{error}</p>}
             {voiceStatus && <p role="status" className="rounded-xl bg-amber-50 p-2 text-sm text-amber-950">{voiceStatus}</p>}
@@ -229,7 +350,7 @@ export default function FarmerChatWidget() {
               </button>
               <button type="submit" disabled={!draft.trim() || isLoading || !online} aria-label={copy.send} title={copy.send} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-4 w-4" /></button>
             </div>
-            <p className="mt-1 flex items-center gap-1 px-1 text-[11px] text-slate-500"><CircleHelp className="h-3 w-3 shrink-0" />{isSupported ? copy.saved : copy.unsupportedMic}</p>
+            <p className="mt-1 flex items-center gap-1 px-1 text-[11px] text-slate-500"><CircleHelp className="h-3 w-3 shrink-0" />{isSupported ? actions.inputVaries : copy.unsupportedMic}</p>
           </form>
         </section>
       )}

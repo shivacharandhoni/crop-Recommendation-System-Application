@@ -14,6 +14,7 @@ import CookieConsent from "@/components/CookieConsent";
 import AuthPage from "@/pages/AuthPage";
 import AccountPage from "@/pages/AccountPage";
 import LegalPage from "@/pages/LegalPage";
+import { useAuth } from "@/contexts/AuthContext";
 
 const queryClient = new QueryClient();
 
@@ -26,9 +27,9 @@ const App = () => (
         <BrowserRouter>
           <ScrollRestoration />
           <Routes>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<VerifiedRoute><Dashboard /></VerifiedRoute>} />
             <Route path="/assistant" element={<Navigate to="/" replace />} />
-            <Route path="/crop-disease" element={<CropDiseaseDetector />} />
+            <Route path="/crop-disease" element={<VerifiedRoute><CropDiseaseDetector /></VerifiedRoute>} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/account" element={<VerifiedRoute><AccountPage /></VerifiedRoute>} />
             <Route path="/about" element={<LegalPage />} />
@@ -36,7 +37,7 @@ const App = () => (
             <Route path="/terms" element={<LegalPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-          <FarmerChatWidget />
+          <AuthenticatedChatWidget />
           <CookieConsent />
         </BrowserRouter>
       </TooltipProvider>
@@ -45,3 +46,8 @@ const App = () => (
 );
 
 export default App;
+
+function AuthenticatedChatWidget() {
+  const auth = useAuth();
+  return auth.verified ? <FarmerChatWidget /> : null;
+}
